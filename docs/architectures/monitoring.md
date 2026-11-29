@@ -103,12 +103,23 @@ Chunks cache · Results cache). 끄는 옵션은 그 문서에 없다.
 
 | # | 선행조건 | 왜 | 통과 판정 |
 | --- | --- | --- | --- |
-| ① | **외부 전송 0 구성의 확정** | 설치 문서가 **SaaS 계정 생성에서 시작**하고, Alertmanager 연동 예시의 수신 주소도 **SaaS 엔드포인트**다. OSS 전용으로 도는 설정 키는 1차 출처에서 **미확인** | 차트 키로 SaaS sink·텔레메트리를 끈 구성을 1차 출처로 받치고, `reviewer` 보안 점검(체크리스트 E) 통과 |
+| ① | **외부 전송 0 구성의 확정** | runner 텔레메트리가 **기본 on**이다 — 끄는 차트 키는 values에 없다. 설치 문서도 **SaaS 계정 생성에서 시작**한다 | 텔레메트리를 끄는 주입 경로를 1차 출처로 받치고, `reviewer` 보안 점검(체크리스트 E) 통과 |
 | ② | **연동 모드 파드 확정** | `enablePrometheusStack`의 **기본값이 `false`**라 기존 Prometheus 연동이 기본 경로다. values상 상주 후보는 runner·forwarder(kubewatch) 둘이지만 **템플릿을 열어 확정하지 않았다** | 차트 템플릿으로 뜨는 파드를 열거하고 각 `resources`를 [../resource-sizing.md](../resource-sizing.md)에 등록 |
-| ③ | **먹일 것과 읽을 사람** | §2 — 입력(알림)이 규칙 1건이고 수신 채널이 없다. sink는 공식 문서가 **legacy**로 표기하고 새 구성엔 HolmesGPT를 권한다 | 보강할 규칙과 **외부 전송 없는** 수신 경로를 함께 선언(없으면 관측이 아니라 무시) |
+| ③ | **먹일 것과 읽을 사람** | §2 — 입력(알림)이 규칙 1건이고 수신 채널이 없다. **Alertmanager가 앞에 있어야 한다**(아래) | 보강할 규칙과 **외부 전송 없는** 수신 경로를 함께 선언(없으면 관측이 아니라 무시) |
 
-배포는 `gitops/apps/robusta/` PR 하나로 하고, ①의 E 점검은 그 PR 머지 전에 둔다 — 머지가 곧 ArgoCD 자동 배포라
-**머지가 마지막 게이트**다.
+**Prometheus는 Robusta에 직접 보낼 수 없다.** runner의 HTTP 라우트는 `/api/alerts`(Alertmanager webhook JSON) 등이고
+Alertmanager 호환 API(`/api/v2/alerts`)가 없어 `alerting.alertmanagers` 대상이 되지 못한다
+(`runner/web.py` 한 파일 기준).
+문서화된 로컬 경로는 **Alertmanager `webhook_configs` → 클러스터 안 runner**뿐이다. 외부 전송 없는 출력은 File·Webhook
+sink가 있으나 sink는 공식 문서가 **legacy**로 표기한다.
+
+⇒ **순서는 Alertmanager 단독이 1단계다.** Robusta를 붙이든 안 붙이든 Alertmanager가 앞에 서므로 버리는 작업이 없고,
+그룹핑·억제·silence와 로컬 webhook receiver만으로 외부 전송 0이 된다. 차트가 `resources: {}`라 예산은 직접 선언한다.
+Robusta는 그 위에 로그·이벤트·그래프 보강이 필요해질 때 2단계로 붙인다. 비교 후보였던 **Botkube**는 상용판 EOL 공지 이후
+OSS 릴리스가 멈춰 있고 analytics가 기본 on이라 후보에서 뺀다.
+
+배포는 단계마다 `gitops/apps/<app>/` PR 하나로 하고, ①의 E 점검은 Robusta PR 머지 전에 둔다 — 머지가 곧 ArgoCD 자동
+배포라 **머지가 마지막 게이트**다.
 
 ### 후보를 세우는 축은 자원이 아니라 «먹일 것이 이미 있는가»
 
@@ -228,4 +239,10 @@ Robusta 외부 전송 0 구성의 설정 키 · `grafana/loki`와 `grafana-commu
 - Robusta — 설치(계정 생성에서 시작하는 절차): https://docs.robusta.dev/master/setup-robusta/installation/index.html
 - Robusta — 클러스터 밖 Prometheus 연동(Alertmanager webhook 예시 수신 주소): https://docs.robusta.dev/master/configuration/alertmanager-integration/outofcluster-prometheus.html
 - Robusta — sink 목록(legacy 표기·HolmesGPT 권고): https://docs.robusta.dev/master/configuration/sinks/index.html
+- Robusta — 같은 클러스터 Alertmanager 연동(runner `/api/alerts` webhook): https://docs.robusta.dev/master/configuration/alertmanager-integration/alert-manager.html
+- Robusta — runner HTTP 라우트(`web.py`): https://github.com/robusta-dev/robusta/blob/master/src/robusta/runner/web.py
+- Robusta — 텔레메트리 기본값(`ENABLE_TELEMETRY`, 저장소의 `env_vars.py`): https://github.com/robusta-dev/robusta
+- Botkube — Cloud EOL 공지: https://botkube.io/blog/announcing-end-of-life-for-botkube-cloud
+- Alertmanager — 설정(`webhook_configs`·route): https://prometheus.io/docs/alerting/latest/configuration/
+- Alertmanager — Helm 차트 values(`resources: {}`): https://github.com/prometheus-community/helm-charts/blob/main/charts/alertmanager/values.yaml
 - 관측 **규칙** 정본: [../conventions/monitoring.md](../conventions/monitoring.md)
