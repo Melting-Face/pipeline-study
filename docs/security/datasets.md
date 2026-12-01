@@ -5,6 +5,7 @@ MIMIC-IV·eICU 밖의 적재 데이터셋에 적용한 결과다. 본문의 `§2
 **`security.md`의 절**을 가리킨다. 이 문서가 §0-1의 정본이다.
 
 위 두 갈래(DUA·재배포 제한 / 개인정보·가명정보)에 비추어 나머지 적재 데이터셋을 판정한다.
+**적재 전에 판정한다** — 아직 적재하지 않은 데이터셋은 이름 뒤에 `(미적재)`를 붙이고, 적재되면 표시를 지운다.
 **판정하지 못한 축은 `미확인`으로 적고 통제를 유지한다** — 공백으로 두지 않는다.
 
 | 데이터셋 | 개인정보·가명정보 | 재배포 조건 | 결론 |
@@ -18,6 +19,12 @@ MIMIC-IV·eICU 밖의 적재 데이터셋에 적용한 결과다. 본문의 `§2
 | `nvd` (CVE·Change History) | **없음** — 소프트웨어 취약점 레코드이고 개인 단위 관측이 아니다 | **수집·분석 허용, 조건 3** — 고지 문구 **요청**, 가공 값의 NVD 출처 표기 **금지**, 키 비공유·한도 준수. 공개 재배포는 `미확인`(아래) | §2 이하 재식별 통제 **비적용**. **raw 수집 허용**(스케줄·백필 가능). 원천 값은 저장소·공개물에 **아직 담지 않는다**. 고지·출처 조건은 아래 |
 | `nvd` (`nvd_kev` — CISA KEV) | **없음** — 악용 확인 취약점 카탈로그이고 개인 단위 관측이 아니다 | **CC0 1.0** — 권리 포기, 재배포 제한 **없음**(아래) | §2 이하 재식별·마스킹 통제 **비적용**. 원천 값·파생 수치를 저장소·공개물에 **담을 수 있다** |
 | `geeknews` | **bronze에 작성자 없음** — 작성자를 적재하지 않는다. raw 원문에는 공개 닉네임(author name·uri)이 남는다(비공개 레이크) | **라이선스 고시 없음** — 약관에 저작권·라이선스·RSS 조항이 없다. 재배포 근거 **미확인** | 수집 허용(피드 1시간 1회). 본문 HTML을 저장소·공개물에 **담지 않는다**. 공개물에는 제목·링크까지. 수집물을 **모델 학습에 쓰지 않는다** |
+| `mitre_cwe` (미적재) | **없음** — 약점 분류 카탈로그다 | **복제 허용, 조건 1** — MITRE 저작권 표기와 라이선스 문구 동봉(아래) | 수집 허용. 값을 담는 공개물에는 **표기·라이선스를 붙인다** |
+| `mitre_capec` (미적재) | **없음** — 공격 패턴 카탈로그다 | `mitre_cwe`와 **같은 조건**(아래) | `mitre_cwe`와 같다 |
+| `mitre_attack` (미적재) | **없음** — 공격 기법 지식베이스다 | 같은 조건 + **상표 규칙**(아래) | 수집 허용. 표기·라이선스에 더해 **상표 표기 규칙**을 따른다 |
+| `db_engine_releases` (미적재) | **미확인** — 릴리스 `author`에 **개인 계정 login**이 있다 | `github_trending`과 같은 약관(아래) | 수집 허용. **`author` 객체는 적재하지 않는다**. 원천 값은 담지 않는다 |
+| `ghsa` (미적재) | **없음** — 취약점 권고 레코드다 | **CC-BY 4.0** — 출처 표기 조건(아래) | 수집 허용. 단 DB 엔진 축에서는 **NVD 사본일 수 있어** 범위를 좁힌다(아래) |
+| `db_engines_ranking` (미적재) | **없음** — 엔진별 집계 점수다 | **미확인** — 약관·robots.txt 미열람(아래) | **수집 보류**. 판정 전까지 통제를 유지한다 |
 
 **`frankfurter_fx` 근거.** 상류에 유럽중앙은행이 있고 그 이용조건은 자유 이용을 허용하되
 조건을 붙인다 — *"users of this website may make free use of the information obtained directly
@@ -122,6 +129,45 @@ DAG가 `owner` 객체를 버리는 것(수집 최소화)은 이 판정과 같은
 - raw는 작성자 name·uri를 포함한 피드 전체를 다시 파싱할 수 있게 남기고 bronze는 줄인다. 보존 기한은 두지 않으며,
   약관 변경·원천의 삭제 요청·외부 발송 범위 확대 중 하나가 생기면 재검토한다.
 
+⚠️ **아래 MITRE·GitHub·DB-Engines 근거의 인용은 페이지 요약을 거쳤고 원문과 글자 단위로 대조하지 않았다.**
+결론에 쓰는 조항은 각 문장 끝에 `(원문 대조 전)`을 붙였다. 대조가 끝나면 표시를 지운다.
+
+**MITRE 3종(`mitre_cwe`·`mitre_capec`·`mitre_attack`) 근거.** 세 약관이 같은 틀이다.
+
+- CWE *Terms of Use* — *"for research, development, and commercial purposes"*, 복사본은
+  *"reproduce MITRE's copyright designation and this license in any such copy"* 조건(원문 대조 전).
+  CAPEC *Terms of Use*도 같은 문구다(원문 대조 전).
+- ATT&CK *Terms of Use* — 같은 목적·같은 조건에 표기 문구 *"This work is reproduced and distributed with
+  the permission of The MITRE Corporation."* 를 둔다(원문 대조 전). 상표 규칙은 FAQ가 정한다 —
+  첫 언급은 "MITRE ATT&CK", 이후 "ATT&CK", 변형 금지, 보증을 암시하지 않는다.
+- **상업 제한은 없다**. **재배포·파생물을 따로 다룬 조항은 세 약관 모두 침묵**이다 — 복사 허용 조건이
+  곧 담는 조건이라고 읽는다. 파생 수치도 표기를 붙이는 쪽을 기본값으로 둔다.
+- 표기 의무는 `frankfurter_fx`(ECB)처럼 **조건(`must` 강도)** 으로 다룬다. 현재는 값을 담지 않아 발동하지 않는다.
+- 배포는 CWE·CAPEC이 XML/CSV zip, ATT&CK이 STIX 2.1 JSON(`mitre-attack/attack-stix-data`)이다.
+  다운로드 인증·호출 한도는 **서술 없음**이다(없다고 확인한 것이 아니다).
+- 폐기 항목은 지우지 않고 표시한다 — CWE·CAPEC `Status`(Deprecated·Obsolete 등),
+  ATT&CK `x_mitre_deprecated`·`revoked`. 그래서 **스냅샷 버전을 함께 적재**한다.
+
+**`db_engine_releases` 근거.** GitHub REST *Releases* — *"Information about published releases are
+available to everyone."* 약관 조건은 위 `github_trending` 근거와 같다(비개인 정보·연구 목적).
+응답의 `author`는 사람 단위 정보라 **적재하지 않는다**(수집 최소화). 비인증 한도가 시간당 60회라
+주기 수집은 토큰(`.env` 참조)을 쓴다 — 토큰 공유로 한도를 넘기는 것은 약관이 금지한다.
+
+**`ghsa` 근거.** GitHub Advisory Database 저장소는 **CC-BY 4.0**이다(`LICENSE.md`). 공유 시
+라이선스 Sec. 3(a)의 표기 조건을 따른다(원문 대조 전).
+
+- ⚠️ **커버리지가 DB 엔진 축과 어긋난다.** *"GitHub-reviewed advisories are mapped to packages in
+  ecosystems we support"* 이고 지원 생태계는 12종(Composer·Go·Maven·npm·pip 등)이다.
+  *"Unreviewed advisories are published automatically … directly from the National Vulnerability
+  Database feed."* (원문 대조 전)
+- C/C++ 서버형 DB 엔진은 지원 생태계 밖이라 **NVD 사본만 받을 가능성이 높다** — 명시 문장은
+  찾지 못했다(추론). 그래서 DB 엔진 축은 **NVD CPE + 릴리스**를 주 경로로 두고, `ghsa`는
+  **저장소 단위 권고를 내는 엔진**에 한정한다.
+
+**`db_engines_ranking` 근거.** 약관·robots.txt·산정 방법 페이지를 **열지 못했다**(TLS 인증서 검증 실패 —
+원인이 수집 환경인지 서버인지 `미확인`). 공식 API·다운로드 제공도 `미확인`이다.
+열지 못한 것은 허용이 아니므로 **수집을 보류**한다.
+
 **Discord 발신(`alerts_*`) 판정.** 본인 웹훅 1개로 보내는 스케줄 발신([risk.md](../risk.md) §4 예외 ②)에
 실리는 값을 원천별로 판정한다. **필드 목록의 정본은 risk.md 예외 ② 조건 2**이고, 이 표는 그 목록과 같은 집합이다.
 
@@ -152,6 +198,12 @@ DAG가 `owner` 객체를 버리는 것(수집 최소화)은 이 판정과 같은
 - `geeknews` — **제목·링크 밖의 값**(본문 발췌, CVE 추출 결과를 넘는 파생)을 공개물·Discord에 실으려 할 때,
   **약관 개정 또는 robots.txt `Content-Signal` 변경 시**, **수집 주기를 1시간보다 줄이려 할 때**,
   **미인용 조문을 열람할 때** — 재배포·부하 판정을 다시 한다.
+- MITRE 3종 — **값이나 파생 수치를 공개물에 담으려 할 때** 표기·라이선스 문구를 붙이고, 그 전에
+  `(원문 대조 전)` 인용을 원문으로 닫는다. **약관이 개정될 때**도 다시 판정한다.
+- `db_engine_releases` — **`author` 등 사람 단위 필드를 더하려 할 때** `github_trending`과 같이 판정한다.
+- `ghsa` — **값을 공유하려 할 때** CC-BY 표기 조건을 원문으로 확인한다. **지원 생태계가 C/C++로
+  넓어지면** DB 엔진 축의 주 경로를 다시 정한다.
+- `db_engines_ranking` — **약관·robots.txt를 열람했을 때** 수집 보류를 다시 판정한다.
 - Discord 발신 — **화이트리스트에 필드를 더하거나 수신자를 늘리려 할 때**(위 「Discord 발신 판정」).
   체크리스트 E와 사용자 승인을 거친다(risk.md §4 예외 ②).
 
