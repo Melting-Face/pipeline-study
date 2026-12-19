@@ -119,3 +119,44 @@ Dagster가 적재한 테이블이 Spark에서 보이지 않을 상태였다.
 `spec.plugins`가 주석 처리돼 있어 백업은 돌지 않고 카탈로그 소실 시 복구 수단은 재적재다.
 끈 이유는 S3로의 `PutObject`가 실패해 WAL 아카이빙이 재시도 루프에 빠졌기 때문이다.
 이 백업은 원본과 같은 호스트 디스크에 놓여 DR이 아니라는 단서도 같은 항목에 있다.
+
+### SeaweedFS 내장 REST 카탈로그는 4.42 미만에서 쓰지 않는다
+
+출처(2026-12-19 조사):
+- [SeaweedFS 4.42 릴리스 노트](https://github.com/seaweedfs/seaweedfs/releases/tag/4.42)
+- [PR #10775 — iceberg: make a table commit a compare-and-swap](https://github.com/seaweedfs/seaweedfs/pull/10775)
+- [SeaweedFS wiki — SeaweedFS Iceberg Catalog](https://github.com/seaweedfs/seaweedfs/wiki/SeaweedFS-Iceberg-Catalog)
+- [SeaweedFS wiki — S3 Table Bucket](https://github.com/seaweedfs/seaweedfs/wiki/S3-Table-Bucket)
+- [PR #12159(제목 미확인) — 요청 본문 한도 서술](https://github.com/seaweedfs/seaweedfs/pull/12159)
+- [Iceberg REST catalog OpenAPI](https://github.com/apache/iceberg/blob/main/open-api/rest-catalog-open-api.yaml)
+- [SeaweedFS wiki — Security Configuration](https://github.com/seaweedfs/seaweedfs/wiki/Security-Configuration)
+
+SeaweedFS S3 게이트웨이에는 Iceberg REST 카탈로그가 들어 있다(기본 포트 8181, 플래그 `-s3.port.iceberg`).
+카탈로그 상태를 별도 DB가 아니라 Filer 메타데이터에 둔다(S3 Table Bucket wiki).
+그래서 이 JDBC 카탈로그를 대신할 후보가 된다.
+이 저장소에서 실측하지 않았다 — 근거는 상류 문서뿐이다. 다만 아래 세 가지를 먼저 확인해야 한다.
+
+- **4.42 미만은 동시 커밋에서 갱신이 유실될 수 있다.**
+  - 커밋 CAS는 4.42에서 들어왔다(#10775).
+  - 그 전에는 카탈로그 포인터를 조건 없이 덮어썼다.
+  - 같은 base에서 커밋한 두 writer가 모두 성공하고, 나중 것이 앞의 스냅샷을 지울 수 있었다.
+  - 이 저장소는 REST 카탈로그를 쓰지 않는다(JDBC). 이미지는 `chrislusf/seaweedfs:4.36`이다
+    ([terraform/cluster/kind/main.tf](https://github.com/Melting-Face/pipeline-study/blob/main/terraform/cluster/kind/main.tf)).
+- **인증 설정이 없으면 익명 접근이 허용된다.**
+  - `-s3.config`(IAM) 없이 켜면 카탈로그가 익명 접근을 받는다(Iceberg Catalog wiki).
+  - Iceberg 포트에 TLS가 적용되는지는 확인하지 못했다.
+    SeaweedFS의 TLS 구성은 Security Configuration wiki의 `security.toml`을 본다.
+- **커밋 본문 10MB 한도가 조사 시점에 남아 있었다.**
+  - 커밋은 메타데이터 전체를 UpdateTable 요청으로 보낸다(#12159 서술).
+  - 그래서 큰 테이블은 한도를 넘을 수 있다. #12159는 이 한도를 해소하지 않았다고 적는다.
+
+옮긴다면 이 순서를 따른다.
+
+1. 4.42 이상으로 올린다.
+2. S3 IAM(`-s3.config`)이 카탈로그 엔드포인트에도 적용되는지 확인한다.
+3. 8181은 기존 S3 포트처럼 호스트 루프백에만 게시하고, kind 네트워크 밖으로 열지 않는다.
+4. 엔진 하나로 같은 테이블 동시 커밋이 충돌(409 CommitFailed, OpenAPI 규격)로 거절되는지 실측한다.
+5. 가장 큰 테이블의 메타데이터 크기를 잰다.
+6. Filer 백업·복구 절차를 정한다.
+
+Airflow 메타 DB가 같은 `Cluster`에 있으므로 CNPG는 옮긴 뒤에도 남는다.
