@@ -1,7 +1,7 @@
 # 아키텍처 / 데이터 흐름
 
-`pipeline-study`는 **Dagster로 오케스트레이션하고, Iceberg 테이블 포맷을 SeaweedFS(S3 호환) 위에
-적재하는** 로컬 레이크하우스 학습 프로젝트다.
+`pipeline-study`는 **클러스터 안 Airflow로 보안 데이터셋을 오케스트레이션하고, Iceberg 테이블 포맷을 SeaweedFS(S3 호환)
+위에 적재하는** 로컬 레이크하우스 학습 프로젝트다(동결 데이터셋은 호스트 Dagster — [데이터셋 허브](../dataset_schema.md)).
 
 이 문서는 **현행 배치**(어디서 무엇이 도는가)와 **데이터 흐름**(원천이 리포트까지 가는 길)을 갖는다.
 기술별 역할·결정은 [아키텍처 목차](README.md), 기동 절차는 [`../setup.md`](../setup.md)가 정본이다.
@@ -10,7 +10,7 @@
 
 ```text
 호스트 (macOS)
-├─ Dagster                    호스트 프로세스 — 적재·dbt 자산 정의·실행
+├─ Dagster                    호스트 프로세스 — 동결 데이터셋의 적재·dbt 자산, Iceberg 유지보수
 ├─ Jupyter Lab :8889          노트북 탐색
 ├─ compose (옵션)             profile opt-in 전용 — 기본 up은 아무것도 띄우지 않는다
 │
@@ -23,7 +23,7 @@
     └─ ArgoCD가 gitops/에서 수렴
         ├─ Spark Operator · Flink Operator · CNPG 오퍼레이터
         ├─ 카탈로그 Postgres(CNPG) · Trino
-        ├─ Airflow
+        ├─ Airflow             보안 데이터셋 적재·dbt(Cosmos)·Discord 알림 발신
         └─ Prometheus
 ```
 
@@ -41,7 +41,7 @@
 | Flink Operator | 스트림 엔진 PoC — Iceberg 스트리밍 읽기, 세션 클러스터는 쓸 때만 띄운다 | `gitops/charts/flink-operator/` |
 | 카탈로그 Postgres(CNPG) | 테이블 포맷과 JDBC 카탈로그 — 모든 엔진이 카탈로그 `iceberg` 하나를 공유한다 | `gitops/charts/cnpg-operator/` · `gitops/charts/catalog-postgres/` |
 | Trino | silver/gold 변환 — dbt가 k8s Trino에서 SQL을 실행하고, Trino는 Iceberg 유지보수도 맡는다 | `gitops/apps/trino/` |
-| Airflow | 클러스터 안 오케스트레이터 — Dagster에서 이관한 DAG를 실행한다 | `gitops/charts/airflow/` |
+| Airflow | 클러스터 안 오케스트레이터 — 보안 데이터셋의 적재·dbt 변환·알림 발신을 실행한다 | `gitops/charts/airflow/` |
 | Prometheus | 클러스터 안 메트릭 수집 | `gitops/charts/prometheus/` |
 
 > **Flink Operator는 설치돼 상주한다** — ArgoCD 앱(`gitops/charts/flink-operator/`)이 소유하며 부트스트랩에
@@ -66,7 +66,7 @@
 
 | 구성 | 역할 | 선언 |
 | --- | --- | --- |
-| Dagster | 호스트에서 도는 오케스트레이터 — 적재 자산과 dbt 자산을 정의·실행한다 | `dagster/dockerfile.d/src/` |
+| Dagster | 호스트에서 도는 오케스트레이터 — 동결 데이터셋의 적재·dbt 자산과 Iceberg 유지보수 잡을 정의한다 | `dagster/dockerfile.d/src/` |
 | Jupyter Lab | 탐색 전용 노트북(:8889) | [`notebooks/README.md`](../../notebooks/README.md) |
 | compose(옵션) | 호스트 보조 서비스 — `compose.yml`의 `profiles`로 전부 opt-in 기동한다 | `compose.yml` — 아래 §로컬 compose |
 
@@ -74,9 +74,10 @@
 
 | 단계 | 담당 엔진 | 경로 |
 | --- | --- | --- |
-| 원천 → `raw/` | Dagster 수집 자산(PhysioNet) · Airflow DAG(raw JSON) | `defs/<dataset>/raw_assets.py` · `images/airflow/dags/github_trending.py` · `geeknews_items.py` → `s3://warehouse/raw/` |
-| `raw/`·API → bronze | Dagster 적재 자산 · Airflow 적재 DAG(환율·시세·GeekNews 피드) | `defs/<dataset>/assets.py` · `images/airflow/dags/fx_rates_daily.py`·`equity_ohlcv_daily.py`·`geeknews_items.py` |
-| bronze → silver/gold | dbt on k8s Trino(Dagster `dbt_assets.py` · Airflow Cosmos) | `dagster/dockerfile.d/src/dbt_pipelines/models/<dataset>/` |
+| 원천 → `raw/` | Airflow 수집 태스크(NVD·KEV·GeekNews·GitHub 트렌드) · Dagster 수집 자산(PhysioNet, 동결) | `images/airflow/dags/nvd_*.py`·`geeknews_items.py`·`github_trending.py` · `defs/<dataset>/raw_assets.py` → `s3://warehouse/raw/` |
+| `raw/`·API → bronze | Airflow 적재 태스크(NVD·KEV·GeekNews, 동결: 환율·시세) · Dagster 적재 자산(동결) | `images/airflow/dags/` · 로직 `images/airflow/dags/lakehouse/` · `defs/<dataset>/assets.py` |
+| bronze → silver/gold | dbt on k8s Trino(Airflow Cosmos `*_dbt.py` · Dagster `dbt_assets.py`) | `dagster/dockerfile.d/src/dbt_pipelines/models/<dataset>/` |
+| gold → Discord | Airflow `alerts_digest`(매일)·`alerts_kev`(gold 갱신 시) — 발신 통제는 [`../risk.md`](../risk.md) §4 | `images/airflow/dags/alerts_*.py` · 기록 `alerts.discord_sends` |
 | bronze → 스트림 파생 | Flink 세션 클러스터(Iceberg 스트리밍 읽기) | `k8s/flink/` · `defs/flink/` |
 | 대용량 배치 | Spark `SparkApplication` | `k8s/spark/` · `defs/poc/` |
 | silver/gold → 노트북 | k8s Trino(ad-hoc 조회) | `notebooks/` |
@@ -89,7 +90,7 @@
 ```mermaid
 flowchart LR
     subgraph orchestration[오케스트레이션]
-        DG[Dagster<br/>assets · jobs · schedules]
+        DG[Airflow Cosmos · Dagster<br/>DbtTaskGroup · dbt_assets]
     end
 
     subgraph transform[변환]
@@ -106,7 +107,7 @@ flowchart LR
         S3[(SeaweedFS<br/>s3://warehouse)]
     end
 
-    DG -->|dagster-dbt| DBT
+    DG -->|cosmos · dagster-dbt| DBT
     DBT -->|SQL| TR
     TR -->|메타데이터| CAT
     TR -->|데이터 파일| S3
@@ -117,25 +118,25 @@ flowchart LR
 
 ### dbt 실행 시퀀스
 
-스케줄(`dbt_all_schedule`, 매시 정각)이 잡을 트리거할 때의 흐름.
+스케줄이 아니라 **Asset 갱신**이 트리거한다 — NVD 예(`nvd_cves`·`nvd_cve_history` → `nvd_dbt` → `alerts_dbt`).
 
 ```mermaid
 sequenceDiagram
-    participant SCH as Dagster 스케줄
-    participant JOB as dbt_all_job
+    participant SRC as bronze 적재 DAG
+    participant DAG as nvd_dbt (Cosmos)
     participant DBT as dbt-trino
     participant TR as Trino
     participant PG as Postgres (Iceberg catalog)
     participant S3 as SeaweedFS (s3://warehouse)
 
-    SCH->>JOB: cron "0 * * * *" 트리거
-    JOB->>DBT: AssetSelection.groups("dbt_ingest") 실행
+    SRC->>DAG: outlet Asset 갱신 (CVE & History 둘 다)
+    DAG->>DBT: DbtTaskGroup 실행 (models/nvd, tag:alerts 제외)
     DBT->>TR: 컴파일된 SQL 전송 (profile: dev)
     TR->>PG: 테이블 메타데이터 read/write
     TR->>S3: Iceberg 데이터 파일 read/write
     TR-->>DBT: 실행 결과
-    DBT-->>JOB: materialization 결과
-    JOB-->>SCH: 성공/실패 보고
+    DBT-->>DAG: 모델별 태스크 결과
+    DAG->>DAG: silver Asset 갱신 → alerts_dbt(gold) 트리거
 ```
 
 ### 소비 계층 (분석) — 흐름의 종착지
@@ -158,8 +159,8 @@ flowchart LR
     GOLD --> RPT
     NB -.반복되면 승격.-> GOLD
 
-    classDef todo stroke-dasharray: 4 3
-    class RPT todo
+    classDef ruleFirst stroke-dasharray: 4 3
+    class RPT ruleFirst
 ```
 
 | 계층 | 위치 | 검증 |
@@ -171,8 +172,7 @@ flowchart LR
 - **SQL 엔진은 k8s Trino**다 — dbt와 ad-hoc 조회(노트북)가 같은 엔진을 쓴다([trino.md](trino.md)).
 - **노트북 → gold 승격이 정방향**이다. 같은 조회가 3회 이상 반복되거나 리포트가 인용하면
   노트북에 두지 않고 모델로 올린다(Rule of Three).
-- 점선 노드(리포트)는 **아직 실물이 없다** — 규칙만 서 있고 첫 산출은 원천 데이터 적재
-  이후다([../redesign.md](../redesign.md) Phase 5).
+- 점선 노드(리포트)는 **규칙이 먼저 선 층**이다 — 산출물 목록은 [`../analyses/`](../analyses/README.md)가 갖는다.
 
 ### 레이크하우스 상세
 
@@ -198,10 +198,10 @@ k8s Trino의 `gitops/apps/trino/values.yaml`(`catalogs.iceberg`)에서 정의한
 - `database: iceberg` → Trino 카탈로그명(= `values.yaml` 카탈로그의 `catalog-name`)과 일치해야 한다.
 - `schema` → Trino 스키마. 없으면 dbt가 생성한다.
 
-## bronze 적재 (S3 csv.gz → Iceberg)
+## bronze 적재 (S3 csv.gz → Iceberg) — 동결 경로(Dagster)
 
-S3 `raw/`에 놓인 `csv.gz` 원본을 **메타스토어 없이** Iceberg(JDBC 카탈로그) 테이블로 올린다.
-거기까지 파일을 가져오는 **원천 획득**은 아래 §원천 획득이 맡는다(예전에는 사람 손이었다).
+**동결 데이터셋의 템플릿**이다 — 새 데이터셋은 Airflow `lakehouse/` 패키지가 정본([`airflow.md`](airflow.md)).
+S3 `raw/`의 `csv.gz`를 **메타스토어 없이** Iceberg(JDBC 카탈로그) 테이블로 올리고, 원천 획득은 아래 §원천 획득이 맡는다.
 **공통 로직은 `dagster_project/common/`** 에 두고, **에셋은 데이터셋별 서브프로젝트**
 (`defs/mimic_iv/`, `defs/eicu/` 등)에서 **각각 명시적으로 정의**한다(팩토리 미사용).
 
@@ -346,7 +346,7 @@ def raw_mimiciv_admissions(context, s3, physionet, config: RawFetchConfig) -> dg
 ### 검증 상태
 
 컨테이너 `dg check defs`로 **정의 로드 검증 통과**(`All definitions loaded successfully`).
-- 빌드: python:3.13-slim에서 `dagster-iceberg==0.3.14`·`pyiceberg-0.11.1`·`pyarrow-24.0.0` 휠 정상 설치.
+- 빌드: python:3.12-slim에서 `dagster-iceberg==0.3.14`·`pyiceberg-0.11.1`·`pyarrow-24.0.0` 휠 정상 설치.
 - ⚠️ **자산 모듈에서 `from __future__ import annotations` 금지** — Dagster가 `context`를
   클래스 identity로 검사하므로 문자열화되면 로드에 실패한다.
   상세 [`conventions/dagster.md`](../conventions/dagster.md).
@@ -365,9 +365,9 @@ Terraform(스택 A·B)과 ArgoCD가 **선언을 나눠 소유**한다.
 2. **클러스터·선행 조건** — `scripts/k8s-up.sh`(podman 머신·레지스트리) →
    `terraform -chdir=terraform/cluster/kind apply`
 3. **플랫폼 스택** — `terraform -chdir=terraform/platform apply`(ingress-nginx·ArgoCD) → 오퍼레이터는 ArgoCD가 수렴
-4. **스토리지·카탈로그** — S3는 2의 스택 A가 함께 만든다(클러스터 밖 컨테이너), 카탈로그는 ArgoCD
-   `catalog-postgres` 차트 + `scripts/k8s-secrets.sh`(Secret)
-5. **Dagster** — 새 클러스터에는 배포하지 않는다(호스트 `host-dagster` profile)
+4. **스토리지·카탈로그·Airflow** — S3는 2의 스택 A가 함께 만든다(클러스터 밖 컨테이너), 카탈로그·Airflow는
+   ArgoCD 차트이고 Secret은 앱보다 먼저 `scripts/k8s-secrets.sh`로 만든다
+5. **Dagster(동결 경로)** — 클러스터에는 배포하지 않는다(호스트 `host-dagster` profile)
 
 > 단계 순서와 이유의 정본은 `../setup.md` §3, 설계는 [../argocd-gitops.md](../argocd-gitops.md).
 

@@ -2,8 +2,10 @@
 
 ## 이 프로젝트에서의 역할
 
-호스트에서 도는 오케스트레이터 — 적재 자산과 dbt 자산을 정의·실행한다.
-클러스터에는 배포하지 않는다. 클러스터 안 오케스트레이션은 Airflow가 맡는다.
+호스트에서 도는 오케스트레이터 — 동결 데이터셋의 적재·dbt 자산과 Iceberg 유지보수 잡을 정의한다.
+클러스터에는 배포하지 않는다. 클러스터 안 오케스트레이션과 **새 데이터셋은 Airflow**가 맡는다.
+여기 남은 정의(PhysioNet·USGS·Polygon 뉴스·FRED·주식예측 dbt, Spark·Flink 트리거 자산)는 신규 작업이 없는
+**동결 경로**이고, 스케줄은 모두 기본 정지로 선언돼 있다([데이터셋 허브](../dataset_schema.md)).
 
 ## 어떻게 도나
 
@@ -29,7 +31,7 @@ Dagster는 **자산(asset) 중심 오케스트레이터**다. "어떤 태스크�
 
 ## 왜 이걸 골랐나 — 호스트 실행 (in-cluster 판본은 철거된 이력)
 
-> ⚠️ **현행은 호스트 Dagster**(`host-dagster` profile)이고 **Airflow로 대체 예정**이다.
+> ⚠️ **현행은 호스트 Dagster**(`host-dagster` profile)이고 **동결 경로**다 — 새 데이터셋은 Airflow가 맡는다.
 > in-cluster 판본은 ArgoCD 전환으로 철거됐다([../argocd-gitops.md](../argocd-gitops.md) D6 — `k8s/dagster/` 삭제).
 > 이 절 아래는 **in-cluster 배치 결정과 대안 비교의 이력**이다 — 현행 서술로 읽지 않는다.
 
@@ -164,7 +166,7 @@ pyspark 4.1로 오르며 그 numpy 상한은 **풀렸다**. 다만 3.13 베이�
 
 `POSTGRES_*`(메타)와 `ICEBERG_CATALOG_*`(카탈로그)는 in-cluster 판본에서 처음으로 갈렸다.
 `common/constants.py`가 후자 미지정 시 전자로 **폴백**하므로 빠뜨리면 **접속은 되고 접근에서 거부**된다.
-규칙 정본은 [conventions/dagster.md](../conventions/dagster.md) §K8s in-cluster 배포.
+철거 전 배치의 기록은 [conventions/dagster.md](../conventions/dagster.md) §K8s in-cluster 배포.
 
 ## 교훈
 
