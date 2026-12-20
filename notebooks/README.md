@@ -99,10 +99,12 @@ pyiceberg로 직접 붙는 경로는 `.env`가 추가로 필요하다(스타터 
 
 ### ⚠️ 왜 MIMIC-IV가 아니라 USGS인가
 
-이 저장소의 분석 질문 정본은 MIMIC-IV의 SOFA → Sepsis-3다([`dataset_schema.md`](../docs/dataset_schema.md)).
-그러나 **`mimiciv`·`eicu`는 네임스페이스만 등록돼 있고 Iceberg 테이블이 0건**이며,
-`s3://warehouse/raw/mimiciv/icu/`도 비어 있다 — **정의는 있으나 실체가 없다.**
-그래서 지금 실제로 조회되는 `usgs_water`에서 시작한다. 데이터가 갖춰지면 정본 질문으로 돌아간다.
+이 노트북들이 쓰인 때 분석 질문 정본은 MIMIC-IV의 SOFA → Sepsis-3였다. 지금은 데이터셋 축이 보안·DB로
+바뀌었고 노트북의 대상(`usgs_water`·`stock_forecast`)과 MIMIC-IV는 모두 **동결 데이터셋**이다
+([`dataset_schema.md`](../docs/dataset_schema.md) 「데이터셋 축 결정」).
+당시 **`mimiciv`·`eicu`는 네임스페이스만 등록돼 있고 Iceberg 테이블이 0건**이었고,
+`s3://warehouse/raw/mimiciv/icu/`도 비어 있었다 — **정의는 있으나 실체가 없었다.**
+그래서 실제로 조회되는 `usgs_water`에서 시작했다.
 
 > 🔴 이건 "적재가 실패했다"가 아니라 **"아직 적재하지 않았다"** 일 가능성이 높다 — 둘은 다른 축이고,
 > 이 문서는 어느 쪽인지 판정하지 않는다. 확인 방법만 남긴다:

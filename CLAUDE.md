@@ -158,7 +158,7 @@
   그 줄에만 사유와 함께 `noqa`를 단다.
   **`library_path`는 CWD 기준**이라 `mypy`와 마찬가지로 **repo 루트에서 실행**해야 한다.
   상세 [`docs/conventions/dbt.md`](docs/conventions/dbt.md) §templater.
-- **데이터셋 원천 스키마·피처(SOFA→Sepsis-3)** 는 [`docs/dataset_schema.md`](docs/dataset_schema.md) 참고.
+- **데이터셋 축(보안·DB)·상태·원천 스키마**는 허브 [`docs/dataset_schema.md`](docs/dataset_schema.md) 참고.
 - 자세한 흐름·사용법은 [`docs/architectures/overview.md`](docs/architectures/overview.md) 참고.
 
 ### 머티리얼라이즈 메타데이터를 남긴다
