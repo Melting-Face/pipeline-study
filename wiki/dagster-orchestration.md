@@ -16,10 +16,10 @@ dbt 모델도 `@dbt_assets`로 같은 단위가 되어 lineage에 올라온다.
 Dagster는 클러스터가 아니라 **호스트**에서 돈다.
 정의는 [`dagster_project/`](https://github.com/Melting-Face/pipeline-study/blob/main/dagster/dockerfile.d/src/src/dagster_project) 아래에 있다.
 
-> **지금 Dagster는 동결 경로다.** 새 데이터셋은 클러스터 안 Airflow가 맡고([airflow-on-k8s.md](airflow-on-k8s.md)),
+> **Dagster는 철거 대상이다.** 새 데이터셋은 클러스터 안 Airflow가 맡고([airflow-on-k8s.md](airflow-on-k8s.md)),
 > 여기 남은 정의 — PhysioNet(MIMIC-IV·eICU)·USGS 수문·Polygon 뉴스·FRED·주식예측 dbt, Spark·Flink 트리거 자산,
-> Iceberg 유지보수 잡 — 는 신규 작업 없이 보존되며 스케줄은 모두 기본 정지로 선언돼 있다.
-> 아래 서술과 함정은 그 정의를 만들며 배운 것이다.
+> Iceberg 유지보수 잡 — 는 신규 작업이 없고 스케줄은 모두 기본 정지로 선언돼 있다.
+> 이 장은 철거 뒤에도 회고로 남는다 — 아래 서술과 함정은 그 정의를 만들며 배운 것이다.
 
 - [`definitions.py`](https://github.com/Melting-Face/pipeline-study/blob/main/dagster/dockerfile.d/src/src/dagster_project/definitions.py)가
   `defs/`를 `load_defs`로 자동발견해 하나의 `Definitions`로 묶는다.

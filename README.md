@@ -16,17 +16,9 @@
 
 ## 무엇에 쓰나
 
-데이터셋 축은 **보안·데이터베이스**다. 답하려는 질문은 셋이다 — ① DB 엔진별 CVE의 공개→패치 리드타임과
-KEV 비율 ② 커뮤니티·GitHub 트렌드와 취약점 공개의 관계 ③ CVE → CWE → CAPEC·ATT&CK 위협 매핑.
-
-- **구현된 것**: NVD·KEV·GeekNews의 raw → bronze → silver → gold와 gold를 읽는 Discord 알림, GitHub 트렌드 raw 수집.
-- **판정만 된 것**: 질문 ①·③의 나머지 입력(DB 엔진 릴리스·GHSA·MITRE CWE/CAPEC/ATT&CK)은 개인정보·재배포
-  판정만 끝났고 적재 코드가 없다([#338](https://github.com/Melting-Face/pipeline-study/issues/338)·
-  [#339](https://github.com/Melting-Face/pipeline-study/issues/339)). 세 질문에 답하는 리포트는 그 뒤의 일이다.
-- **동결된 것**: 그보다 앞서 학습용으로 적재한 의료·시장·수문 데이터셋. 코드는 호스트 Dagster 경로에 보존하고
-  신규 작업은 없다.
-
-데이터셋별 용도·상태·도달 계층은 [데이터셋 허브](docs/dataset_schema.md)가 정본이다.
+보안·DB 데이터로 세 질문에 답하려 한다 — ① DB 엔진별 CVE 패치 리드타임·KEV 비율 ② 트렌드 ↔ 취약점
+③ CVE → CWE → CAPEC·ATT&CK. NVD·KEV·GeekNews는 gold와 Discord 알림까지, GitHub 트렌드는 raw 수집까지
+구현됐고 MITRE·DB 엔진 원천은 판정만 끝났다. 상태는 [데이터셋 허브](docs/dataset_schema.md).
 
 ## 스택
 
@@ -48,8 +40,8 @@ KEV 비율 ② 커뮤니티·GitHub 트렌드와 취약점 공개의 관계 ③ 
 
 - 데이터셋 축을 보안·DB로 좁히고 그 밖의 데이터셋은 지우지 않고 동결했다 —
   [데이터셋 허브 「데이터셋 축 결정」](docs/dataset_schema.md#데이터셋-축-결정)
-- 새 데이터셋은 클러스터 안 Airflow 전용이다 — 호스트 Dagster는 클러스터에 정기 실행 주체를 두지 못했다 —
-  [Airflow 「왜 이걸 골랐나」](docs/architectures/airflow.md)
+- 오케스트레이터는 클러스터 안 Airflow로 모으고 호스트 Dagster는 철거한다 — Dagster는 클러스터에 정기 실행 주체를
+  두지 못했다 — [Airflow 「왜 이걸 골랐나」](docs/architectures/airflow.md) · [#337](https://github.com/Melting-Face/pipeline-study/issues/337)
 - Trino 제거 결정을 번복하고 dbt 엔진으로 유지했다 — [재설계 「Trino 제거 결정 번복」](docs/redesign.md#trino-제거-결정-번복)
 - S3를 클러스터 밖에 뒀다 — 재생성 때 레이크가 같이 사라지지 않게 — [재설계 「그 외 결정」](docs/redesign.md#그-외-결정)
 - 카탈로그 Postgres를 CNPG로 관리한다 — 재기동만으로 카탈로그가 소멸한 뒤 — [재설계 「그 외 결정」](docs/redesign.md#그-외-결정)
@@ -108,7 +100,7 @@ Dagster는 클러스터에 배포하지 않고 호스트에서 돌린다.
 
 | 축 | 하는 일 | 규칙 정본 |
 | --- | --- | --- |
-| 파이프라인 | raw 착지 → Iceberg 적재, dbt 변환, 오케스트레이션 | [Airflow](docs/conventions/airflow.md) · [dbt](docs/conventions/dbt.md) · 동결 경로 [Dagster](docs/conventions/dagster.md) |
+| 파이프라인 | raw 착지 → Iceberg 적재, dbt 변환, 오케스트레이션 | [Airflow](docs/conventions/airflow.md) · [dbt](docs/conventions/dbt.md) · 철거 대상 [Dagster](docs/conventions/dagster.md) |
 | 분석 | gold 지표·코호트, 노트북 탐색, 리포트 | [분석](docs/conventions/analysis.md) |
 
 데이터셋과 분석 질문은 [데이터셋 허브](docs/dataset_schema.md), 전체 구성과
@@ -145,7 +137,7 @@ uv run --group notebook jupyter lab --port 8889 --notebook-dir ../../../notebook
 pre-commit run --all-files
 bash images/airflow/tests/lib.test.sh       # Airflow lakehouse 패키지 단위 테스트(접속 없음, CI 필수 체크)
 
-cd dagster/dockerfile.d/src                  # 이하 동결 경로(Dagster) 검사
+cd dagster/dockerfile.d/src                  # 이하 Dagster 정의 검사(철거 대상)
 DAGSTER_HOME="$(mktemp -d)" uv run --env-file ../../../.env dg check defs   # .env 필요
 uv run pytest
 ```

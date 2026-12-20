@@ -5,7 +5,7 @@
 
 | 스펙 | 타입 | 무엇을 그리는가 |
 |---|---|---|
-| [`lakehouse-pipeline.dataflow.json`](lakehouse-pipeline.dataflow.json) | `dataflow` | **동결 경로(Dagster)** — 원천 → S3 착지 → 적재 경로 → Iceberg bronze → dbt silver·Flink |
+| [`lakehouse-pipeline.dataflow.json`](lakehouse-pipeline.dataflow.json) | `dataflow` | **철거 대상(Dagster)** — 원천 → S3 착지 → 적재 경로 → Iceberg bronze → dbt silver·Flink |
 | [`local-k8s.architecture.json`](local-k8s.architecture.json) | `architecture` | kind on Podman 런타임 배치 — Airflow·Trino, 노출 경로와 Iceberg JDBC 카탈로그 공유 |
 | [`agent-orchestration.workflow.json`](agent-orchestration.workflow.json) | `workflow` (schema v2) | supervisor → 워커 → 게이트 2단 → 저널 |
 

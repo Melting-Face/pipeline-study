@@ -3,7 +3,8 @@
 원천 데이터셋 색인은 [`../dataset_schema.md`](../dataset_schema.md)이고, 이 문서는 시세(Airflow DAG `equity_ohlcv_daily`)와
 뉴스(Dagster `defs/polygon_market/`)가 적재하는 **bronze 두 테이블**을 갖는다.
 
-> **동결 데이터셋이다** — 신규 작업이 없고 정의는 기본 정지로 선언돼 있다. 코드와 (있다면) 적재분은 보존한다.
+> **동결 데이터셋이다** — 신규 작업이 없고 정의는 기본 정지로 선언돼 있다.
+> 뉴스 쪽 Dagster 정의는 철거 대상(#337)이고, 시세 Airflow DAG는 그 범위 밖이다. (있다면) 적재분은 남긴다.
 > 결정과 범위는 [`../dataset_schema.md`](../dataset_schema.md) 「데이터셋 축 결정」.
 
 ## 원천

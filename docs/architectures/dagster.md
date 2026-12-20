@@ -5,7 +5,7 @@
 호스트에서 도는 오케스트레이터 — 동결 데이터셋의 적재·dbt 자산과 Iceberg 유지보수 잡을 정의한다.
 클러스터에는 배포하지 않는다. 클러스터 안 오케스트레이션과 **새 데이터셋은 Airflow**가 맡는다.
 여기 남은 정의(PhysioNet·USGS·Polygon 뉴스·FRED·주식예측 dbt, Spark·Flink 트리거 자산)는 신규 작업이 없는
-**동결 경로**이고, 스케줄은 모두 기본 정지로 선언돼 있다([데이터셋 허브](../dataset_schema.md)).
+**철거 대상**이다(#337). 스케줄은 모두 기본 정지로 선언돼 있다([데이터셋 허브](../dataset_schema.md)).
 
 ## 어떻게 도나
 
@@ -31,7 +31,7 @@ Dagster는 **자산(asset) 중심 오케스트레이터**다. "어떤 태스크�
 
 ## 왜 이걸 골랐나 — 호스트 실행 (in-cluster 판본은 철거된 이력)
 
-> ⚠️ **현행은 호스트 Dagster**(`host-dagster` profile)이고 **동결 경로**다 — 새 데이터셋은 Airflow가 맡는다.
+> ⚠️ **현행은 호스트 Dagster**(`host-dagster` profile)이고 **철거 대상**이다(#337) — 새 데이터셋은 Airflow가 맡는다.
 > in-cluster 판본은 ArgoCD 전환으로 철거됐다([../argocd-gitops.md](../argocd-gitops.md) D6 — `k8s/dagster/` 삭제).
 > 이 절 아래는 **in-cluster 배치 결정과 대안 비교의 이력**이다 — 현행 서술로 읽지 않는다.
 

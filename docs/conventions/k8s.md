@@ -16,7 +16,7 @@
   클러스터 안의 **카탈로그 postgres는 오퍼레이터(CNPG)** 가 관리한다(§12) — 파드·PVC·서비스를 오퍼레이터가 만든다.
   **`emptyDir`를 상태 저장에 쓰지 않는다** — CNPG 이전 전까지 카탈로그 PG가 `emptyDir`였고,
   파드 재기동만으로 Iceberg 테이블 메타가 전부 소멸하는 상태였다(S3 parquet은 남아 "부분 생존"으로 보인다).
-- 노출은 `Service`(기본 ClusterIP), 외부 진입은 필요 시 `Ingress`. (**Dagster는 미배포** — 호스트·동결 경로, §8)
+- 노출은 `Service`(기본 ClusterIP), 외부 진입은 필요 시 `Ingress`. (**Dagster는 미배포** — 호스트·철거 대상, §8)
 
 ## 2. 리소스 requests/limits 필수 (compose `deploy.resources` 매핑)
 
@@ -134,7 +134,7 @@ resources:
   (행 수 등)를 남기므로 `applicationTolerations.resourceRetainPolicy: **Always**` + `resourceRetainDurationMillis`
   (예: `600000`=10분)를 준다. `OnFailure`면 **성공 즉시 driver 파드가 삭제**돼 로그가 사라진다.
   기본값 `-1`(무기한)은 파드가 계속 쌓이므로 쓰지 않는다.
-- **제출 주체**는 Dagster(호스트) 자산 `poc_spark_ingest`다(수동 실행, 동결 경로).
+- **제출 주체**는 Dagster(호스트) 자산 `poc_spark_ingest`다(수동 실행, 철거 대상).
   클러스터 안 **정기 실행 주체는 Airflow**이고 Airflow에서 `SparkApplication`을 제출하는 DAG는 없다
   ([../architectures/airflow.md](../architectures/airflow.md)).
 - **Dagster 쪽 상태 판정**(`defs/poc/resources.py`): Apache는 **`status.currentState.currentStateSummary`** 를 쓴다

@@ -20,7 +20,7 @@ Dagster 정의를 Airflow DAG로 옮길 때 따르는 규칙이다. 첫 사례�
 ## 2. 규칙
 
 - **새 데이터셋은 Airflow 전용이다** — Dagster 정의·`test_parity.py` 대조를 만들지 않는다
-  (Dagster는 동결 경로 — 철거 여부는 #337).
+  (Dagster는 철거 대상이다 — #337).
   아래 두 벌 공존 규칙은 **이관 중인 기존 데이터셋**에만 적용된다. 사례 `geeknews_items`·`geeknews_dbt`.
 - **DAG는 기본 일시정지**(`is_paused_upon_creation=True`)·`catchup=False`. 켜는 것은 사람이다.
 - **일자 파티션 DAG의 과거 구간은 backfill로만 채운다** — `dags trigger --logical-date`는 interval을
