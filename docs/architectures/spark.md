@@ -170,12 +170,12 @@ dbt-spark 지원 method에 connect가 없어 그 경로는 어댑터 계약이 �
 ### 프로젝트 결정
 
 - **지금(번복)**: **Trino `optimize`** 로 되돌렸다 — Spark Connect 철거로 Connect 경유 실행이 사라졌다
-  ([maintenance.py](../../dagster/dockerfile.d/src/src/dagster_project/defs/maintenance.py), op config `engine`).
+  ([maintenance.py](https://github.com/Melting-Face/pipeline-study/blob/ea3aee9/dagster/dockerfile.d/src/src/dagster_project/defs/maintenance.py), op config `engine`).
   아래는 Spark로 옮겼던 때의 결정 기록이다(Spark 경로를 되살릴 때 참고).
 - **(이력) Spark 이관 때**: **Spark `rewrite_data_files`** 로 처리했다(Trino에서 이관 — Trino 제거의 선행조건①).
   `remove_orphan_files`도 함께 Spark로 옮겨 **유지보수 엔진을 하나로** 모았다.
   유지보수 잡의 **1·3단계 op로 구현**했다
-  ([maintenance.py](../../dagster/dockerfile.d/src/src/dagster_project/defs/maintenance.py)).
+  ([maintenance.py](https://github.com/Melting-Face/pipeline-study/blob/ea3aee9/dagster/dockerfile.d/src/src/dagster_project/defs/maintenance.py)).
   접속은 **공식 통합 `dagster-pyspark`의 `LazyPySparkResource`** 를 쓴다(커스텀 리소스를 만들지 않는다 —
   [conventions/dagster.md](../conventions/dagster.md)의 "불필요한 서브클래싱 지양"). Spark Connect로 붙이는
   방법은 **`spark_config={"spark.remote": ...}`** 한 줄이다 — 내부 `builder.config(k, v)`가 이 키를 받아

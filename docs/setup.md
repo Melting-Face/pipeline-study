@@ -12,9 +12,9 @@
 | --- | --- |
 | §0 도구 · §1 저장소 · §2 `.env` 복사 | 없음 |
 | §3 클러스터 → ArgoCD → 앱 수렴 | podman 머신(rootful) |
-| §6 인프라 미접속 검증(`pre-commit`·`mypy`·`dg check defs`) | `.env`(인프라 미접속) |
+| §6 인프라 미접속 검증(`pre-commit`·`lib.test.sh`) | 없음 |
 | §2 비밀값 · §3-1 port-forward · §3-2 컴퓨트 · §6-1 원천 · §7 노트북 | §3 수렴 |
-| §5 Dagster | §3 수렴 + 메타 DB는 compose `postgres`(5432)만 유효 — 새 클러스터에 메타 DB 없음 |
+| §5 호스트 dbt | §3 수렴(Trino) |
 
 ## 검증 환경
 
@@ -86,16 +86,13 @@ comm -23 <(grep -oE '^[A-Z0-9_]+=' .env.example | sort -u) \
 
 | 그룹 | 무엇을 가리키나 |
 | --- | --- |
-| `POSTGRES_*` | Dagster 메타 스토리지 |
-| `DAGSTER_PORT` | webserver UI 포트 |
-| `DAGSTER_MAX_CONCURRENT_RUNS` · `DAGSTER_COMPUTE_LOG_BUCKET` | run 동시성 · step 로그 버킷. **필수** — [`dagster.yaml`](../dagster/dockerfile.d/src/dagster.yaml)이 `env:`로 참조해 미설정이면 run이 설정 단계에서 실패한다 |
-| `AWS_*` · `ENDPOINT_URL` | S3(SeaweedFS) 자격증명·엔드포인트. `AWS_REGION`은 `dagster.yaml` `compute_logs`가 읽어 **필수**다(`AWS_DEFAULT_REGION`과 별개 키) |
-| `ICEBERG_CATALOG_*` | Iceberg 카탈로그 — pyiceberg(Dagster) 경로 |
+| `AWS_*` | S3(SeaweedFS) 자격증명(호스트 스크립트) |
+| `ICEBERG_CATALOG_*` | Iceberg 카탈로그 — 노트북 00 §6의 pyiceberg 직접 접속 |
 | `ICEBERG_S3_*` · `ICEBERG_WAREHOUSE` | 같은 카탈로그의 웨어하우스·S3. dbt는 읽지 않는다(Trino 서버 측 설정). Flink 세션은 파드 env로 받는다 |
-| `TRINO_HOST` · `TRINO_PORT` | dbt·유지보수 ↔ k8s Trino(미설정 시 `trino.localtest.me`/`8080`) |
+| `TRINO_HOST` · `TRINO_PORT` | 호스트 dbt·노트북 ↔ k8s Trino(미설정 시 `trino.localtest.me`/`8080`) |
 | `AWS_*_CHECKSUM_*` | SeaweedFS 호환 — `when_required` 유지 |
-| `PHYSIONET_*` | MIMIC-IV·eICU 다운로드 계정(§6-1) |
-| `POLYGON_API_KEY` · `FRED_API_KEY` | 시장 데이터 API 키(§6-2) |
+| `PHYSIONET_*` | MIMIC-IV·eICU 접근 확인 계정(§6-1). 동결 데이터셋 — 소비자는 접근 프로브 |
+| `POLYGON_API_KEY` · `FRED_API_KEY` | 시장 데이터 API 키(§6-2). 동결 데이터셋 — 소비자는 Airflow 시세 DAG(Polygon)·접근 프로브 |
 | `NVD_API_KEY` | NVD CVE API 키(§6-3). 소비자는 `scripts/k8s-secrets.sh`(→ Connection `nvd_api`). **비워도 된다**(공개 한도) |
 | `DISCORD_WEBHOOK_URL` · `ALERTS_WATCHLIST_FILE` | 보안 알림 발신 웹훅 URL·관심목록 파일 경로(§6-4). 소비자는 `scripts/k8s-secrets.sh` |
 
@@ -171,7 +168,6 @@ kubectl get applications -n argocd        # 전부 Synced · Healthy 면 수렴
 | Flink Web UI | http://flink.localtest.me:8080 | ⏸ 세션 클러스터가 떠 있을 때 |
 | Trino UI | http://trino.localtest.me:8080 | ✅ 상시(coordinator) — UI와 쿼리 프로토콜이 같은 호스트 |
 | Prometheus UI | http://prometheus.localtest.me:8080 | ✅ 상시(`monitoring` 네임스페이스) — 인증 없음, 관리 API `/-/reload`·`/-/quit`도 같은 호스트 |
-| Dagster UI | http://localhost:3000 | ⏸ 호스트에서 `dg dev`를 띄웠을 때 — 클러스터 밖, 명령은 §5 |
 
 port-forward 경로:
 
@@ -182,7 +178,7 @@ kubectl port-forward svc/catalog-postgres-rw 15432:5432   # Iceberg JDBC 카탈�
 - Flink UI를 열면 잡 제출 REST API도 같은 포트로 열린다. Airflow도 같다 — UI 호스트로 REST API가 함께 나간다
   (FAB 로그인 인증). Prometheus도 lifecycle API가 UI와 함께 나간다(무인증).
   모든 주소는 `127.0.0.1`에만 바인딩된다(kind 포트 매핑).
-- S3는 클러스터 밖(compose)이라 port-forward 없이 `http://localhost:8333`으로 직결한다.
+- S3는 클러스터 밖(스택 A 컨테이너)이라 port-forward 없이 `http://localhost:8333`으로 직결한다.
 
 #### 로그인·비밀값
 
@@ -258,38 +254,25 @@ podman push --tls-verify=false localhost:5001/flink-runner:0.3.0
 - 태그를 올릴 때는 `k8s/spark/*.yaml`·`k8s/flink/*.yaml`의 `image:`도 함께 바꾼다.
   현재 태그 확인: `grep -rn "image:" k8s/spark/*.yaml k8s/flink/*.yaml`.
 
-## 5. Dagster (호스트 실행)
+## 5. 호스트 dbt 환경
 
-Dagster는 클러스터에 배포하지 않고 호스트에서 돌린다. 메타 DB는 `.env`의 `POSTGRES_*`가 가리키는
-Postgres다(`dagster.yaml`). 새 클러스터에는 메타 DB가 없어 지금 유효한 것은 compose `postgres`(5432)뿐이다
-([operations.md](operations.md) §1-2).
+정기 실행은 클러스터 안 Airflow가 맡는다. 호스트에서는 dbt CLI·노트북·린트만 돌린다.
+Dagster(호스트 실행·compose 메타 DB)는 #337에서 철거했다.
 
 ```shell
-podman compose --profile legacy-meta up -d                # 메타 DB(compose postgres, 5432)
-kubectl port-forward svc/catalog-postgres-rw 15432:5432   # 별도 터미널 — Iceberg 카탈로그 (S3는 스택 A 직결)
-
-(cd dagster/dockerfile.d/src && DAGSTER_HOME="$PWD" uv run --env-file ../../../.env dg dev)   # http://localhost:3000
+cd dagster/dockerfile.d/src && uv sync          # dbt-trino·린트 도구
+cd dbt_pipelines && ../.venv/bin/dbt deps && ../.venv/bin/dbt parse --profiles-dir .
 ```
 
-- `.env`의 `POSTGRES_PORT`는 5432(compose `postgres`)로 둔다 — 15432(port-forward)는 카탈로그 CNPG라
-  `dagster` DB가 없다.
-  compose `--profile host-dagster`와 호스트 `dg dev`를 섞지 않는다.
-- compose는 기본 `up`으로 아무것도 띄우지 않는다. 필요한 profile만 켠다:
-  `host-dagster`(webserver·daemon·postgres) · `legacy-meta`(postgres).
-  S3(SeaweedFS)는 compose가 아니라 스택 A가 띄우므로 **스택 A를 먼저 apply**한다 —
-  compose 컨테이너는 `host.containers.internal:<게시 포트>`로 닿는다(podman 전제, Docker Desktop은
-  `host.docker.internal`).
+- dbt 실행 대상은 k8s Trino다(`.env`의 `TRINO_HOST`·`TRINO_PORT`, 미설정 시 `trino.localtest.me:8080`).
+  타깃별 전제는 §8 「dbt 타깃별 전제」.
 
 ## 6. 검증
 
 ```shell
 # 인프라 미접속 ✅
 pre-commit run --all-files
-uv run --project dagster/dockerfile.d/src --with types-PyYAML --with types-requests \
-  --with mypy mypy dagster/dockerfile.d/src/src
-
-# 정의 로드 — `.env` 값이 env로 있어야 한다(`common/constants.py`가 import 시점에 읽는다)
-(cd dagster/dockerfile.d/src && DAGSTER_HOME="$(mktemp -d)" uv run --env-file ../../../.env dg check defs)
+bash images/airflow/tests/lib.test.sh            # Airflow lakehouse 단위 테스트
 
 # 외부 접속 — 해당 원천을 처음 켜기 직전
 uv run scripts/physionet_access_probe.py
@@ -299,21 +282,16 @@ uv run scripts/nvd_access_probe.py --source all
 
 관문별 실행 규약은 [`test/manual-gates.md`](test/manual-gates.md), 테스트 계층은 [`test.md`](test.md).
 
-## 6-1. 원천 데이터 가져오기
+## 6-1. 원천 데이터 가져오기 (PhysioNet — 동결)
 
-전제: `s3://warehouse` 버킷이 있다(스토리지 프로비저닝이 만든다). 존재는 `list_buckets`가 아니라
-`head_bucket`으로 확인한다.
+MIMIC-IV·eICU는 동결 데이터셋이고, 원천을 받아 적재하던 Dagster 자산은 #337에서 철거했다.
+남은 것은 접근 확인과 수동 업로드다.
 
 1. `.env`에 `PHYSIONET_USERNAME`/`PHYSIONET_PASSWORD`를 채운다(PhysioNet credentialed 계정 필요).
-2. in-cluster로 쓰려면 Secret `physionet-creds`를 만든다(`scripts/k8s-secrets.sh`).
-3. `uv run scripts/physionet_access_probe.py` — 종료코드 `0`이어야 진행한다.
-4. Dagster UI에서 `raw_*` 자산을 머티리얼라이즈한다.
-   `raw_mimiciv_chartevents`·`raw_mimiciv_labevents`는 동시에 돌리지 않는다.
-5. 이어서 적재 자산(`chartevents` 등)을 돌린다.
-
-- 다시 받아야 하면 자산 config `force: true`([`operations.md`](operations.md) §1-1-2).
-- 이미 받아둔 파일이 있으면 `./data/raw/mimiciv/icu/...` 구조로 두고
-  `uv run scripts/upload_raw_to_seaweedfs.py -n ./data/raw`로 확인한 뒤 `-n`을 빼고 올린다.
+2. `uv run scripts/physionet_access_probe.py` — 종료코드 `0`이 접근 가능이다.
+3. 이미 받아둔 파일이 있으면 `./data/raw/mimiciv/icu/...` 구조로 두고
+   `uv run scripts/upload_raw_to_seaweedfs.py -n ./data/raw`로 확인한 뒤 `-n`을 빼고 올린다.
+   `s3://warehouse` 버킷의 존재는 `list_buckets`가 아니라 `head_bucket`으로 확인한다.
 
 ## 6-2. 시장 데이터 원천 (API 키 발급)
 
@@ -416,7 +394,7 @@ GeekNews × NVD/KEV 연결 결과를 **본인 Discord 웹훅 하나**로 보낸�
 | 명령 | 실행 위치 |
 | --- | --- |
 | `mypy` · `sqlfluff` · `pre-commit` | repo 루트 |
-| `dg` · `dbt` · `pytest` | `dagster/dockerfile.d/src` |
+| `dbt` · `jupyter` | `dagster/dockerfile.d/src` |
 
 ### 증상별 조치
 
@@ -432,13 +410,10 @@ GeekNews × NVD/KEV 연결 결과를 **본인 Discord 웹훅 하나**로 보낸�
 | `terraform apply`(스택 A)가 linked worktree 거부 | 루트 체크아웃에서 실행한다(state도 거기 있다) | §3 올리기 |
 | 호스트 포트를 바꿔야 함 | 스택 A destroy → 새 `-var`로 apply(생성 시점에만 정해진다) | [`argocd-gitops.md`](argocd-gitops.md) §6 |
 | 15432 port-forward가 접속마다 끊김 | 재기동 루프로 감싼다 | [`resource-sizing.md`](resource-sizing.md) §호스트 압박 판정 지표 |
-| run이 설정 단계에서 실패(env 미설정 `PostProcessingError`) | `.env`가 `.env.example`보다 낡았다 — 빠진 키를 센다 | §2 |
-| `dg dev` 런이 UI에 안 남음 | `DAGSTER_HOME`을 `dagster/dockerfile.d/src`로 지정 | [`operations.md`](operations.md) |
 | S3 업로드는 성공, 객체 손상 | `AWS_REQUEST_CHECKSUM_CALCULATION=when_required` | [`conventions/k8s/checksum.md`](conventions/k8s/checksum.md) |
 | 카탈로그 나열은 되고 `load_table`이 `ACCESS_DENIED` | `ICEBERG_S3_*` 엔드포인트와 키를 한 쌍으로 맞춘다 | [`operations.md`](operations.md) |
-| `iceberg` DB 테이블 접근 거부 | `ICEBERG_CATALOG_*`를 채운다(비우면 `POSTGRES_*`로 폴백) | [`operations.md`](operations.md) |
+| `iceberg` DB 테이블 접근 거부(노트북 §6) | `ICEBERG_CATALOG_USER`·`_PASSWORD`를 `catalog-pg-app` 값으로 채운다 | [`operations.md`](operations.md) |
 | 새 버킷에만 `PutObject` `InternalError` | SeaweedFS 볼륨 슬롯 부족 — `-volume.max` 상향 | [`resource-sizing.md`](resource-sizing.md) |
-| 이미지에 `.venv`가 들어감 | `.dockerignore` 패턴에 `src/` 접두어 | [`conventions/dagster.md`](conventions/dagster.md) |
 
 기술별 고장 대응은 위키 장에 더 있다 — 각 장의 「고장 대응」 절:
 [클러스터 기동](../wiki/k8s-bootstrap.md#고장-대응) · [오퍼레이터](../wiki/k8s-operators.md#고장-대응) ·

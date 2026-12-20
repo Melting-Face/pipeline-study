@@ -13,8 +13,7 @@
 #   업스트림의 `hadolint-docker` 훅은 `docker` CLI를 요구하는데 이 머신은 podman만 있다.
 #
 # 미포함(마찰·의존성으로 당분간 수동 운용):
-#   - mypy : 의존성 환경 필요 → repo 루트에서
-#            `uv run --project dagster/dockerfile.d/src --with mypy mypy dagster/dockerfile.d/src/src`
+#   - mypy : 검사 대상이던 Dagster 패키지(`dagster_project`)는 철거됐다(#337).
 default_install_hook_types: [pre-commit, commit-msg]
 
 repos:

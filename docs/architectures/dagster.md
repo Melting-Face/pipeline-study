@@ -18,7 +18,7 @@
   - Spark: `defs/poc/resources.py`의 `SparkOperatorResource`가 `SparkApplication`을 제출·폴링한다
   - Flink: `defs/flink/resources.py`의 `FlinkSessionResource`
   - Iceberg 유지보수: `defs/maintenance.py`가 `common/trino.py`의 `TrinoResource`로 Trino에 맡긴다
-- 띄우는 법은 [환경 세팅 §5](../setup.md#5-dagster-호스트-실행).
+- 호스트 실행 절차는 철거와 함께 지웠다(#337). 마지막 판본은 커밋 `ea3aee9`의 `docs/setup.md` §5.
 
 ## 개요
 

@@ -31,7 +31,7 @@
 | --- | --- |
 | `area:docs` | `docs/**` · `README.md` · 규약 문서 |
 | `area:infra` | `k8s/**` · `terraform/**` · `compose.yml` · Dockerfile |
-| `area:pipeline` | `dagster_project/**` · `models/**` · 적재·변환 |
+| `area:pipeline` | `images/airflow/**` · `models/**` · 적재·변환 |
 | `area:agents` | `.claude/**` · `.codex/**` · 워커·스킬·가드 스크립트 |
 | `area:ci` | `.github/workflows/**` · pre-commit · 린트 게이트 |
 

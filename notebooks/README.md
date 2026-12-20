@@ -1,7 +1,7 @@
 # notebooks — 호스트 탐색용 노트북
 
-Dagster 파이프라인 **밖**에서 레이크하우스를 ad-hoc 조회·탐색(EDA)하는 자리다.
-파이프라인 정의(에셋·dbt 모델)는 여기 두지 않는다 — 정의는 `dagster_project/defs/`가 단일 출처다.
+파이프라인 **밖**에서 레이크하우스를 ad-hoc 조회·탐색(EDA)하는 자리다.
+파이프라인 정의(DAG·dbt 모델)는 여기 두지 않는다 — 정의는 `images/airflow/dags/`·dbt `models/`가 단일 출처다.
 
 > **작성 규칙의 정본은 [`docs/conventions/analysis.md`](../docs/conventions/analysis.md)** 다
 > (파일명 `NN-<slug>.ipynb` · 위→아래 1회 실행 재현 · 결론 수치는 gold/dbt 모델 경유 ·
@@ -23,8 +23,8 @@ uv run --group notebook --group ml jupyter lab --port 8889 --notebook-dir ../../
 | 항목 | 값 | 이유 |
 |---|---|---|
 | 포트 | **8889** | 기본 8888은 스택 A SeaweedFS filer UI가 게시 |
-| venv | **Dagster와 공유** (`dagster/dockerfile.d/src/.venv`) | `trino`·`pyiceberg`·`pandas`·`pyarrow`가 이미 있고, `dagster_project.common.*`를 그대로 import해 **에셋과 같은 코드로** 검증할 수 있다 |
-| 의존성 | `[dependency-groups] notebook` | 런타임(`[project].dependencies`)과 분리 — 이미지·daemon에는 들어가지 않는다 |
+| venv | **dbt CLI와 공유** (`dagster/dockerfile.d/src/.venv`) | `trino`가 이미 있어 커널 하나로 레이크하우스에 붙는다(Dagster 코드 로케이션은 #337에서 철거) |
+| 의존성 | `[dependency-groups] notebook` | dbt CLI 의존성(`[project].dependencies`)과 분리 — `pandas`·`pyiceberg` 등은 여기서만 켠다 |
 | 모델링 의존성 | `[dependency-groups] ml` | `notebook`과도 **분리**한다 — 접속만 하는 00에 scikit-learn이 필요 없고, ML 의존성 문제가 **접속 검증 관문**(`docs/test.md` §6의 nbconvert)까지 죽이지 않게 한다 |
 
 > ⚠️ **그룹 분리는 선언 축에서만 보증된다.** venv가 하나라 `--group ml` 없이 띄워도 이미
@@ -41,7 +41,7 @@ uv run --group notebook --group ml jupyter lab --port 8889 --notebook-dir ../../
 카탈로그 설정(JDBC URI·warehouse·S3·자격증명)은 **Trino 서버 측**(`gitops/apps/trino/values.yaml`)에 있다.
 → 클라이언트는 **호스트·포트만** 알면 되고 **비밀정보를 노트북에 두지 않는다**. 접속은
 `trino.dbapi.connect(host=TRINO_HOST, port=TRINO_PORT, user="notebook", catalog="iceberg", http_scheme="http")`이고,
-env 이름은 Dagster `common/constants.py`·dbt `profiles.yml`과 같다(한 벌). `user`는 인증이 아니라 쿼리 귀속 라벨이다.
+env 이름은 dbt `profiles.yml`과 같다(한 벌). `user`는 인증이 아니라 쿼리 귀속 라벨이다.
 pyiceberg로 직접 붙는 경로는 `.env`가 추가로 필요하다(스타터 노트북 §6 참고).
 
 | 주의 | 내용 |
@@ -61,7 +61,7 @@ pyiceberg로 직접 붙는 경로는 `.env`가 추가로 필요하다(스타터 
 
 `.env`로 대상을 K8s 카탈로그로 돌릴 때 **`ICEBERG_S3_ACCESS_KEY`/`ICEBERG_S3_SECRET_KEY`도 함께**
 채워야 한다. 엔드포인트(`ICEBERG_S3_ENDPOINT`)만 K8s로 바꾸고 키는 공용 `AWS_ACCESS_KEY_ID`
-(compose Dagster용)를 두면 **두 SeaweedFS의 키가 달라** 이렇게 죽는다(실측):
+(옛 compose 구성용 값)를 두면 **두 SeaweedFS의 키가 달라** 이렇게 죽는다(실측):
 
 | 단계 | 결과 |
 |---|---|
@@ -69,7 +69,7 @@ pyiceberg로 직접 붙는 경로는 `.env`가 추가로 필요하다(스타터 
 | `load_table()` | ❌ `ACCESS_DENIED during HeadObject` (metadata.json을 S3에서 읽는 순간) |
 
 **부분 성공이라 원인을 오해하기 쉽다** — 나열이 되니 자격증명은 맞다고 넘겨짚게 된다.
-`ICEBERG_S3_*`를 비우면 공용 `AWS_*`로 폴백하므로 **compose 단독 구성은 기존대로** 동작한다.
+`ICEBERG_S3_*`를 비우면 공용 `AWS_*`로 폴백한다.
 값은 `kubectl get secret lakehouse-creds -o jsonpath='{.data.s3-access-key}' | base64 -d` 로 얻는다.
 
 > Trino 경로는 이 문제와 무관하다 — 자격증명이 서버 측에 있어 클라이언트에 비밀이 필요 없다.

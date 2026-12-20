@@ -22,7 +22,7 @@ Trino는 분산 SQL 쿼리 엔진이다. 이 저장소에서 dbt는 k8s Trino에
   `dev`·`prod` 타깃이 `TRINO_HOST`로 붙는다. 타깃 이름은 엔진이 아니라 환경이다.
 - 방언 흡수: [`macros/cross_engine.sql`](https://github.com/Melting-Face/pipeline-study/blob/main/dagster/dockerfile.d/src/dbt_pipelines/macros/cross_engine.sql).
   아래 「함정」의 `elapsed` 매크로가 이 파일에 있다.
-- 유지보수: [`defs/maintenance.py`](https://github.com/Melting-Face/pipeline-study/blob/main/dagster/dockerfile.d/src/src/dagster_project/defs/maintenance.py)가
+- 유지보수: [`defs/maintenance.py`](https://github.com/Melting-Face/pipeline-study/blob/ea3aee9/dagster/dockerfile.d/src/src/dagster_project/defs/maintenance.py)가
   `ALTER TABLE … EXECUTE`를 실행한다.
 - 카탈로그: 다른 엔진과 같은 Iceberg JDBC 카탈로그 `iceberg`를 본다.
 

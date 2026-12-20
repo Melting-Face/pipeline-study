@@ -262,43 +262,6 @@ jobs:
           fi
           echo "검증한 스택: ${found}개"
 
-  # 🔴 이 잡은 **필수 체크가 아니다**(룰셋 `main-protection`의 필수는 lint 잡 하나).
-  #    Airflow 전환을 앞두고 `dg check defs`와 그 선행 `dbt deps + parse`를 걷어냈다.
-  #    잃는 것: 정의 로드 실패·dbt 프로젝트 parse 실패를 CI가 더는 잡지 않는다.
-  #    mypy 실패도 머지를 막지 않는다 — 빨간불은 보이지만 **읽는 사람이 없으면 무시**다.
-  #    재검토 트리거: Airflow 전환 PR, 또는 parse 깨짐이 main에 들어간 사례 1건.
-  defs:
-    name: 타입 검사 (mypy)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: astral-sh/setup-uv@v10.0.1
-        with:
-          enable-cache: true
-
-      # 🔴 `--frozen`을 쓰지 않는다 — 이 저장소는 **uv.lock을 커밋하지 않는다**(의도적 결정,
-      #    docs/conventions/git.md §5: 이미지 빌드가 `pip install -e`를 써서 락이 재현성에
-      #    기여하지 않고 >500KB라 제외). 초안은 `--frozen`을 걸고 "락 드리프트 게이트를
-      #    겸한다"고 적었으나 **틀린 전제였다** — CI 첫 실행이 `Unable to find lockfile`로
-      #    잡아냈다(로컬은 디스크에 락이 있어 끝까지 안 드러난다).
-      # ⚠️ 대가: 매 실행이 새로 해석하므로 **상류 릴리스가 PR과 무관하게 빨간불을 낼 수 있다.**
-      #    이 저장소는 dagster 계열 `==` 고정으로 드리프트를 좁혀두었다.
-      - name: 의존성 설치
-        working-directory: dagster/dockerfile.d/src
-        run: uv sync --group dev
-
-      # 🔴 repo 루트에서 실행한다 — [tool.mypy] 설정이 **루트** pyproject.toml에 있다
-      #    (`disallow_untyped_defs = true`). src에서 돌리면 설정을 못 읽는다.
-      # types-* 스텁은 `--with`로 붙인다 — .pre-commit-config.yaml §미포함이 적어둔
-      # 수동 명령과 같은 형태이고, uv.lock을 건드리지 않는다.
-      #
-      # 🔴 `types-requests`가 필요한 이유: 루트 pyproject의 `ignore_missing_imports = true`는
-      #    **스텁이 아예 없는 모듈**(dagster·pyiceberg 등)만 덮는다. `requests`는 typeshed에
-      #    스텁이 **존재하는데 설치만 안 된** 경우라 mypy가 `[import-untyped]`로 따로 분류하고,
-      #    그 옵션으로는 눌리지 않는다. 두 상황이 같은 "스텁 없음"으로 보이지만 축이 다르다.
-      - name: mypy
-        run: >-
-          uv run --project dagster/dockerfile.d/src
-          --with types-PyYAML --with types-requests
-          mypy dagster/dockerfile.d/src/src
+  # mypy 잡(`defs`)은 Dagster 코드 로케이션 철거(#337)와 함께 지웠다 — 검사 대상이던
+  # `dagster_project` 패키지가 없다(필수 체크도 아니었다 — 룰셋 필수는 lint 잡 하나).
+  # Airflow `lakehouse` 패키지는 lint 잡의 `lib.test.sh`가 본다.
