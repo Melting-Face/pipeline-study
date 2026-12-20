@@ -20,12 +20,18 @@
 | 범주 | 뜻 | 해당 |
 | --- | --- | --- |
 | **유지** | 위 질문에 쓰이고 신규 작업이 이어진다 | `nvd`(CVE·Change History·KEV) · `geeknews` · `alerts` · `github_trending` |
-| **동결** | 신규 작업이 없다. 코드·정의·적재분은 **보존**하고, 정의는 기본 정지로 선언돼 있다 | `mimiciv` · `eicu` · `usgs_water` · `polygon_market` · `fred_calendar` · `frankfurter_fx` · `us_equity_krw` · `stock_forecast` |
+| **동결** | 신규 작업이 없고 정의는 기본 정지로 선언돼 있다. Dagster 쪽 정의는 **철거 대상**(#337)이다. Airflow 쪽 DAG(환율·시세·원화 종가)는 이 철거의 범위 밖이다 | `mimiciv` · `eicu` · `usgs_water` · `polygon_market` · `fred_calendar` · `frankfurter_fx` · `us_equity_krw` · `stock_forecast` |
 | **판정만** | 개인정보·재배포 판정은 끝났고 적재 코드는 없다 | `mitre_cwe` · `mitre_capec` · `mitre_attack` · `db_engine_releases` · `ghsa` · `db_engines_ranking`(수집 보류) |
 
-- **동결은 삭제가 아니다.** 적재분이 있으면 그대로 남긴다(레이크에 실재하는지는 이 문서가 보증하지 않는다).
+- **동결은 데이터 삭제가 아니다.** 적재분이 있으면 그대로 남긴다(레이크에 실재하는지는 이 문서가 보증하지 않는다).
   DUA·재식별 통제([security.md](security.md))는 데이터 보유 여부와 무관하게 유지한다.
-  정의·모델 철거는 가역(코드 제거)과 비가역(테이블 `DROP`·S3 삭제, [risk.md](risk.md) §4)으로 갈라 따로 결정한다.
+- **호스트 Dagster는 철거한다**(#337). 철거 범위는 Dagster 정의(`dagster_project/`)와 그 실행 구성이다.
+  dbt 프로젝트(`dagster/dockerfile.d/src/dbt_pipelines/`)는 Airflow 이미지가 빌드에 쓰므로 범위 밖이다.
+  - **가역**: 코드·설정 제거(git으로 되돌린다).
+  - **비가역**([risk.md](risk.md) §4): 테이블 `DROP`·S3 삭제, Dagster 메타 DB 데이터(compose `postgres`의
+    바인드 `./postgres/data`, gitignore 대상) 삭제. 철거와 별개로 따로 결정한다.
+  - 철거로 주인이 없어지는 것(Dagster 소유 dbt 모델 실행, Iceberg 유지보수 잡, Spark·Flink 트리거 자산)의
+    처리도 #337에서 정한다.
 - 「기본 정지로 선언」은 코드의 기본값(Dagster `default_status=STOPPED`, Airflow 생성 시 일시정지)을 말한다.
   실행 중인 배포의 일시정지 상태는 이 문서가 보증하지 않는다.
 - Iceberg 유지보수 잡(`defs/maintenance.py`)의 대상 테이블은 셋 다 동결 데이터셋(`mimiciv`·`eicu`)이다.

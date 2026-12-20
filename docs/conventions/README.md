@@ -1,7 +1,7 @@
 # 코딩·운영 컨벤션 (conventions)
 
 이 프로젝트의 **규칙 정본**이 모여 있는 디렉터리다. 규칙은 두 축으로 나뉜다 —
-**파이프라인**(적재·변환 정의: `airflow.md`·`dbt.md`, 동결 경로 `dagster.md`)과 **분석**(해석·결론: `analysis.md`).
+**파이프라인**(적재·변환 정의: `airflow.md`·`dbt.md`, 철거 대상 `dagster.md`)과 **분석**(해석·결론: `analysis.md`).
 각 규칙의 정본은 **여기 한 곳**이며,
 [`AGENTS.md`](../../AGENTS.md)와 [`CLAUDE.md`](../../CLAUDE.md)는 런타임별 요약/인덱스,
 [`docs/README.md`](../README.md)는 전체 문서 목차다.

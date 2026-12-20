@@ -198,7 +198,7 @@ k8s Trino의 `gitops/apps/trino/values.yaml`(`catalogs.iceberg`)에서 정의한
 - `database: iceberg` → Trino 카탈로그명(= `values.yaml` 카탈로그의 `catalog-name`)과 일치해야 한다.
 - `schema` → Trino 스키마. 없으면 dbt가 생성한다.
 
-## bronze 적재 (S3 csv.gz → Iceberg) — 동결 경로(Dagster)
+## bronze 적재 (S3 csv.gz → Iceberg) — 철거 대상(Dagster)
 
 **동결 데이터셋의 템플릿**이다 — 새 데이터셋은 Airflow `lakehouse/` 패키지가 정본([`airflow.md`](airflow.md)).
 S3 `raw/`의 `csv.gz`를 **메타스토어 없이** Iceberg(JDBC 카탈로그) 테이블로 올리고, 원천 획득은 아래 §원천 획득이 맡는다.
@@ -367,7 +367,7 @@ Terraform(스택 A·B)과 ArgoCD가 **선언을 나눠 소유**한다.
 3. **플랫폼 스택** — `terraform -chdir=terraform/platform apply`(ingress-nginx·ArgoCD) → 오퍼레이터는 ArgoCD가 수렴
 4. **스토리지·카탈로그·Airflow** — S3는 2의 스택 A가 함께 만든다(클러스터 밖 컨테이너), 카탈로그·Airflow는
    ArgoCD 차트이고 Secret은 앱보다 먼저 `scripts/k8s-secrets.sh`로 만든다
-5. **Dagster(동결 경로)** — 클러스터에는 배포하지 않는다(호스트 `host-dagster` profile)
+5. **Dagster(철거 대상)** — 클러스터에는 배포하지 않는다(호스트 `host-dagster` profile)
 
 > 단계 순서와 이유의 정본은 `../setup.md` §3, 설계는 [../argocd-gitops.md](../argocd-gitops.md).
 

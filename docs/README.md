@@ -27,7 +27,7 @@
 
 | 문서 | 역할 | 다루는 결정 |
 | --- | --- | --- |
-| [전체 아키텍처](architectures/overview.md) | 현행 배치와 데이터 흐름 | Airflow · dbt · Trino · Iceberg · SeaweedFS 스택, gold → Discord 발신, 동결 경로(Dagster) |
+| [전체 아키텍처](architectures/overview.md) | 현행 배치와 데이터 흐름 | Airflow · dbt · Trino · Iceberg · SeaweedFS 스택, gold → Discord 발신, 철거 대상(Dagster) |
 | [Airflow](architectures/airflow.md) | 클러스터 안 오케스트레이터 — 보안 데이터셋의 적재·dbt 변환·알림 발신을 실행한다 | 클러스터 안 정기 실행 주체 · executor · 메타 DB 위치 |
 | [Dagster](architectures/dagster.md) | 호스트에서 도는 오케스트레이터 — 동결 데이터셋의 적재·dbt 자산과 Iceberg 유지보수 잡을 정의한다 | 배치 결정 기록(in-cluster는 철거, 현행은 호스트) |
 | [Trino](architectures/trino.md) | silver/gold 변환 — dbt가 k8s Trino에서 SQL을 실행하고, Trino는 Iceberg 유지보수도 맡는다 | 채택(재설계의 제거 결정 번복) |
@@ -87,7 +87,7 @@
 | [Git 워크플로](conventions/git.md) | 브랜치·커밋 단위·**worktree 의무화**(루트는 읽기 전용) |
 | [Python](conventions/python.md) | ruff·타입 힌트·예외·의존성·스크립트 절차형 |
 | [Airflow](conventions/airflow.md) | **새 데이터셋은 Airflow 전용** · 로직은 `lakehouse` 순수 패키지, DAG는 배선 · 무변경 스킵 마커 |
-| [Dagster](conventions/dagster.md) | 함수형 에셋 정의·메타데이터·잡·스케줄 · 호스트 실행(동결 경로) |
+| [Dagster](conventions/dagster.md) | 함수형 에셋 정의·메타데이터·잡·스케줄 · 호스트 실행(철거 대상) |
 | [dbt](conventions/dbt.md) | 레이어링·네이밍·테스트·sqlfluff·**방언 흡수** |
 | [데이터 품질](conventions/data-quality.md) | 품질 6차원·실패 시 **차단/경고/관측** 3등급·보증 범위 |
 | [분석](conventions/analysis.md) | gold / 노트북 / 리포트 **3층 분리**와 배치 기준 |

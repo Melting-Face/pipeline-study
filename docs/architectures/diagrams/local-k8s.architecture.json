@@ -45,7 +45,7 @@
     "cellH": 64
   },
   "components": [
-    { "id": "dagster", "type": "frontend", "label": "Dagster", "sublabel": "호스트 · 동결 경로", "tag": "host-dagster", "row": 0, "col": 0 },
+    { "id": "dagster", "type": "frontend", "label": "Dagster", "sublabel": "호스트 · 철거 대상", "tag": "host-dagster", "row": 0, "col": 0 },
     { "id": "podman", "type": "external", "label": "podman machine", "sublabel": "rootful", "tag": "8 vCPU / 26GB", "row": 1, "col": 0 },
     { "id": "registry", "type": "cloud", "label": "kind-registry", "sublabel": "127.0.0.1:5001", "tag": "러너 이미지", "row": 2, "col": 0 },
     { "id": "ingress", "type": "cloud", "label": "ingress-nginx", "sublabel": "스택 B", "tag": "hostPort 80/443", "row": 1, "col": 1 },
