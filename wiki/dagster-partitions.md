@@ -2,6 +2,9 @@
 
 > 스터디 장 하위 쪽. 일자별로 나뉘는 원천(환율 API)을 파티션 에셋으로 만들며 배운 것을 정리한다.
 > 결론부터 쓰면 — **파티션 키는 문자열 하나지만, 그 문자열이 무엇을 뜻하는지는 네 군데서 따로 정해진다.**
+>
+> 회고다 — 예시 에셋 `fx_rates_daily`는 그 뒤 Airflow DAG로 옮겨 갔다(Dagster 정의는 삭제).
+> Airflow 쪽에서 같은 축이 어떻게 다시 나타났는지는 [airflow-on-k8s.md](airflow-on-k8s.md) 「함정」을 본다.
 
 상위 장: [Dagster 오케스트레이션](dagster-orchestration.md)
 

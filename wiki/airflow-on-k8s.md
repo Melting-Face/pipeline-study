@@ -1,6 +1,6 @@
 # Airflow를 클러스터 안에 두며 — 정기 실행 주체는 클러스터에 상주해야 한다
 
-> 스터디 장. Dagster에서 옮긴 DAG를 쿠버네티스 안의 Airflow가 돌리게 하며 배운 것.
+> 스터디 장. Dagster에서 옮긴 DAG에서 시작해, 이제는 새 데이터셋 전부를 쿠버네티스 안의 Airflow가 돌리게 하며 배운 것.
 > 결론부터 쓰면 — **Airflow는 ArgoCD 앱 하나이고, 로직은 이미지 안의 순수 패키지, DAG는 배선만 한다.**
 
 ## 개념
@@ -17,6 +17,7 @@ Dagster의 자산 계보를 옮겨 담는 자리가 여기다.
 ## 이 저장소에서의 쓰임
 
 Dagster는 클러스터에 배포하지 않으므로 정기 실행 주체가 없다. 클러스터에 상주하는 Airflow가 그 자리를 맡는다.
+**새 데이터셋은 Airflow 전용**이다 — Dagster 정의도, 두 벌을 대조하는 패리티 테스트도 만들지 않는다.
 
 | 무엇 | 경로 |
 | --- | --- |
@@ -27,12 +28,24 @@ Dagster는 클러스터에 배포하지 않으므로 정기 실행 주체가 없
 | 순수 로직 | [`images/airflow/dags/lakehouse/`](https://github.com/Melting-Face/pipeline-study/blob/main/images/airflow/dags/lakehouse) — Airflow를 import하지 않는다 |
 | 이미지 테스트 | [`images/airflow/tests/`](https://github.com/Melting-Face/pipeline-study/blob/main/images/airflow/tests) |
 
-- DAG 구성: `fx_rates_daily.py`·`equity_ohlcv_daily.py`가 환율·시세를 Iceberg bronze에 적재하고,
-  `us_equity_krw_dbt.py`가 두 Asset 갱신을 받아 Cosmos `DbtTaskGroup`으로 dbt 모델을 k8s Trino에서 돌린다.
+- DAG 구성(`images/airflow/dags/`의 DAG 파일 기준):
+
+  | 묶음 | DAG | 하는 일 |
+  | --- | --- | --- |
+  | NVD 취약점 | `nvd_cves`·`nvd_cve_history`·`nvd_kev` → `nvd_dbt` | API 응답을 S3 raw 스냅샷으로 착지 → bronze 적재. bronze Asset 갱신이 silver dbt를 트리거한다 |
+  | GeekNews | `geeknews_items` → `geeknews_dbt` | Atom 피드를 raw·bronze로, silver는 Asset 트리거 |
+  | 알림 | `alerts_dbt` → `alerts_kev` · `alerts_digest` | `tag:alerts` 모델(gold 포함)을 빌드하고, gold를 읽어 본인 Discord 채널로 보낸다 |
+  | GitHub 트렌드 | `github_trending` | raw JSON까지만 |
+  | 동결(Dagster 이관분) | `fx_rates_daily`·`equity_ohlcv_daily` → `us_equity_krw_dbt` | 환율·시세 bronze, 원화 종가 dbt. 신규 작업 없음 |
+
+  dbt는 모두 Cosmos `DbtTaskGroup`이 k8s Trino에서 돌린다. 발신 DAG의 통제(수신자·필드 화이트리스트·일일 상한)는
+  [docs/risk.md](https://github.com/Melting-Face/pipeline-study/blob/main/docs/risk.md) §4 예외 ②가 정본이다.
 - Executor는 `CeleryExecutor,KubernetesExecutor`다.
   첫 자리 Celery가 기본이고, 태스크 단위로 `KubernetesExecutor`로 라우팅한다.
 - 메타 DB는 카탈로그 CNPG `catalog-postgres`의 별도 롤·DB다. 그래서 tier `"1"` 뒤인 `"2"`에 선다.
 - 접속 정보는 Connection `AIRFLOW_CONN_<ID>` ← Secret ← `scripts/k8s-secrets.sh`다.
+  외부 API를 같은 한도로 나눠 쓰는 태스크는 Pool로 묶는다(`nvd_api`·`discord_webhook`, slots 1).
+  Pool은 values의 `pools:`를 PostSync Job이 반영한다.
 - triggerer는 끈다. deferrable 태스크를 쓰는 DAG가 없어서이고, 그런 DAG가 처음 생길 때 켠다.
 - UI는 `airflow.localtest.me`(ingress-nginx)다. 주소와 로그인은
   [docs/setup.md](https://github.com/Melting-Face/pipeline-study/blob/main/docs/setup.md) §3-1에 있다.
@@ -147,3 +160,25 @@ Celery 워커(1Gi)에서 Cosmos 태스크가 겹치면 OOMKilled된다.
 ### Cosmos `fqn:`은 완전 일치다
 
 dbt는 접두 일치인데 Cosmos는 완전 일치다. 디렉터리 단위 선택은 `path:models/<dataset>`를 쓴다.
+
+### 과거 날짜를 `dags trigger --logical-date`로 채우면 다른 파티션이 바뀐다
+
+일자 파티션 DAG에 과거 날짜를 넣어 trigger하면, interval이 그 날이 아니라 실행 시각 기준 최근 구간으로 잡혀
+**다른 파티션이 에러 없이 교체**됐다. 지금은 `partition_key`가 logical date와 interval이 다르면 멈추고,
+과거 구간은 `airflow backfill create`로만 채운다(`--dry-run`으로 run 목록을 먼저 본다).
+paused DAG의 backfill run은 `queued`에서 멈추고, unpause하면 `catchup=False`여도 최근 구간 정기 run이 하나 함께 돈다.
+
+### 「안 바뀌었으니 건너뛴다」는 테이블 쪽에서 판정한다
+
+매시 수집 DAG는 원천이 그대로면 적재를 건너뛴다. 판정 마커는 원천 내용 digest를 **적재 스냅샷의 요약 속성**
+(`<ns>.<원천>_sha256` — 예: `geeknews.feed_sha256`, `lakehouse/geeknews.py`)으로 싣는다.
+raw 착지 스킵은 쓰기를 줄이는 선택 단계일 뿐 판정이 아니다. 테이블 쪽에 두는 이유는 셋이다.
+
+- 「raw 쓰기 성공 → 적재 실패」 회차를 다음 회차가 다시 적재한다
+  (raw 사이드카와 대조하면 이미 받은 것으로 보여 건너뛴다).
+- 판정이 데이터와 같은 커밋에 실린다(속성은 append와 원자적이다).
+- append·overwrite 테이블 양쪽에 쓸 수 있다.
+
+근거와 약점(컴팩션 뒤 조상 스냅샷이 만료되면 한 번 다시 적재한다)은
+[docs/conventions/airflow.md](https://github.com/Melting-Face/pipeline-study/blob/main/docs/conventions/airflow.md)
+§3 「무변경 스킵」이 정본이다.

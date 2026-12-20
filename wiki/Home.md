@@ -22,6 +22,7 @@
 
 **장 하나 = 한 기술**이다. 장은 개념 → 이 저장소에서의 쓰임 → 실습 → 고장 대응 → 함정,
 5절 템플릿을 같은 이름·순서로 따른다. 하위 쪽은 템플릿 없이 상위 장의 「함정」에서 이어진다.
+단 `-pitfalls`로 끝나는 쪽은 하위 쪽이 아니라 길어진 장을 나눈 뒷부분(고장 대응·함정)이다.
 
 - **파이프라인**
     - [Dagster 오케스트레이션](dagster-orchestration.md) — 에셋 정의 방식의 선택과, 에러 없이 사라진 에셋들
@@ -71,9 +72,11 @@
 ## 스택
 
 ```text
-원천 파일 → Dagster 적재 → Iceberg bronze → dbt silver/gold → 노트북 → 리포트
+공개 API·피드 → S3 raw 스냅샷 → Iceberg bronze → dbt silver/gold → Discord 알림 · 노트북 → 리포트
 ```
 
-저장소는 **Kubernetes(kind on Podman)** 위에서 돌고, 컴퓨트는 **Spark**·**Flink**가
-같은 Iceberg JDBC 카탈로그를 공유한다. SQL·dbt 엔진은 클러스터 안의 **Trino**다.
-오케스트레이터는 **Dagster**이고 클러스터 밖 호스트에서 돈다(in-cluster 배포는 철거했다).
+저장소는 **Kubernetes(kind on Podman)** 위에서 돈다.
+데이터셋 축은 **보안**(NVD 취약점·CISA KEV·GeekNews·GitHub 트렌드)이고,
+클러스터 안 **Airflow**가 정기 실행 주체로 적재·dbt·알림 발신을 맡는다. SQL·dbt 엔진은 클러스터 안의 **Trino**이고,
+**Spark**·**Flink**도 같은 Iceberg JDBC 카탈로그를 공유한다. **Dagster**는 클러스터 밖 호스트에서 도는데,
+그보다 앞서 학습용으로 적재한 데이터셋의 정의만 보존하는 **동결 경로**다(in-cluster 배포는 철거했다).

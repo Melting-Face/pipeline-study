@@ -24,9 +24,11 @@ JDBC 카탈로그는 그 포인터를 관계형 DB의 테이블에 둔다.
 - 서비스 이름에는 접미사가 붙는다. 쓰기는 `catalog-postgres-rw`, 읽기 전용은 `-ro`, 전체는 `-r`이다.
   접미사 없는 이름은 만들어지지 않는다.
 - 크리덴셜은 오퍼레이터의 자동 생성 시크릿이 아니라 선언 시크릿 `catalog-pg-app`을 쓴다.
-  Dagster와 dbt가 같은 DB에 직접 붙으므로 비밀번호를 사람이 옮기다 어긋나는 일을 막으려는 선택이다.
+  Airflow·Dagster·dbt가 같은 DB에 직접 붙으므로 비밀번호를 사람이 옮기다 어긋나는 일을 막으려는 선택이다.
+  Airflow의 카탈로그 Connection Secret은 `catalog-pg-app`의 사본이고, `scripts/k8s-secrets.sh`가 둘이 같은지 검사한다.
 - 같은 `Cluster` 안에 Airflow 메타 DB용 롤과 DB가 따로 있다. 카탈로그 롤과 시크릿을 공유하지 않는다.
-- 세 엔진 Spark·Flink·Trino와 Dagster·dbt가 이 카탈로그를 공유한다. 카탈로그 이름은 전 엔진이 `iceberg`로 같아야 한다.
+- 세 엔진 Spark·Flink·Trino와 Airflow·Dagster(pyiceberg)·dbt가 이 카탈로그를 공유한다.
+  카탈로그 이름은 전 엔진이 `iceberg`로 같아야 한다.
 - 이 DB의 메트릭은 클러스터 안 Prometheus가 `cnpg` job으로 긁는다. [prometheus-monitoring.md](prometheus-monitoring.md)를 본다.
 - S3 쪽 사정은 [seaweedfs-s3.md](seaweedfs-s3.md)에 있다.
 - 규칙 정본은 [docs/conventions/k8s/cnpg.md](https://github.com/Melting-Face/pipeline-study/blob/main/docs/conventions/k8s/cnpg.md)와

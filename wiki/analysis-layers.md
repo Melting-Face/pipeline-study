@@ -28,8 +28,12 @@
 ```
 
 - gold 태그가 붙은 모델의 예:
-    - [stock_forecast__direction_training_h1.sql](https://github.com/Melting-Face/pipeline-study/blob/main/dagster/dockerfile.d/src/dbt_pipelines/models/stock_forecast/tables/stock_forecast__direction_training_h1.sql)
-    - [us_equity_krw__close_daily.sql](https://github.com/Melting-Face/pipeline-study/blob/main/dagster/dockerfile.d/src/dbt_pipelines/models/us_equity_krw/tables/us_equity_krw__close_daily.sql)
+    - [nvd__cve_digest.sql](https://github.com/Melting-Face/pipeline-study/blob/main/dagster/dockerfile.d/src/dbt_pipelines/models/nvd/tables/nvd__cve_digest.sql)
+      — CVE 1행 요약(대표 CVSS·KEV 여부). 알림이 읽는다
+    - [geeknews__cve_links.sql](https://github.com/Melting-Face/pipeline-study/blob/main/dagster/dockerfile.d/src/dbt_pipelines/models/geeknews/tables/geeknews__cve_links.sql)
+      — GeekNews 글이 언급한 CVE와 그 NVD 요약
+    - 동결 데이터셋: [stock_forecast__direction_training_h1.sql](https://github.com/Melting-Face/pipeline-study/blob/main/dagster/dockerfile.d/src/dbt_pipelines/models/stock_forecast/tables/stock_forecast__direction_training_h1.sql) ·
+      [us_equity_krw__close_daily.sql](https://github.com/Melting-Face/pipeline-study/blob/main/dagster/dockerfile.d/src/dbt_pipelines/models/us_equity_krw/tables/us_equity_krw__close_daily.sql)
 - 노트북은 [notebooks/](https://github.com/Melting-Face/pipeline-study/tree/main/notebooks)에 있고
   쓰는 법은 [notebooks/README.md](https://github.com/Melting-Face/pipeline-study/blob/main/notebooks/README.md)에 있다.
 - 리포트 자리는 [docs/analyses/README.md](https://github.com/Melting-Face/pipeline-study/blob/main/docs/analyses/README.md)가 지킨다.
