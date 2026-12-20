@@ -83,8 +83,8 @@ inner join {{ ref('icustay_times') }} as t using (stay_id)
   > 🔴 **부분 성공이라 오진하기 쉽다.** 키를 분리한 지금도 `ICEBERG_S3_*`를 비워두면 증상이 그대로
   > 재현된다 — 원인이 "설계 공백"에서 **"설정 누락"** 으로 바뀐 것뿐이다. 전파 체인은
   > [`../operations.md`](../operations.md) §1-2.
-- **무거운 계산은 Spark에서 끝내고 pandas로는 집계 결과만 받는다.** `toPandas()`를 원천 테이블에
-  걸지 않는다(대용량 테이블은 호스트 메모리를 넘긴다 — `chartevents`·`labevents`).
+- **무거운 계산은 Trino에서 끝내고 pandas로는 집계 결과만 받는다.** 원천 테이블 전체를 `fetchall()`·
+  `read_sql`로 끌어오지 않는다(대용량 테이블은 호스트 메모리를 넘긴다 — `chartevents`·`labevents`).
 - **난수를 쓰면 seed를 고정**하고(`random_state=`), 표본 추출은 추출 조건을 셀에 남긴다.
 
 ### 학습 노트북 규칙 (ML)

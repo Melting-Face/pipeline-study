@@ -2,7 +2,7 @@
   "schema_version": 1,
   "diagram_type": "dataflow",
   "meta": {
-    "title": "레이크하우스 적재 파이프라인",
+    "title": "레이크하우스 적재 파이프라인 — 동결 경로(Dagster)",
     "quality_profile": "showcase",
     "viewBox": [1068, 570],
     "legend": {
@@ -32,7 +32,7 @@
         "id": "downstream",
         "label": "하류 소비",
         "focus": ["bronze", "silver", "flink_stream"],
-        "note": "silver 22개가 전부이고 gold 태그는 0건이다."
+        "note": "이 경로의 silver는 mimic_iv 22개다. gold와 Discord 발신은 Airflow 경로에 있고 이 그림 밖이다."
       }
     ]
   },
@@ -45,12 +45,12 @@
   ],
   "nodes": [
     { "id": "physionet", "type": "external", "label": "PhysioNet", "sublabel": "mimiciv", "tag": "HTTPS Basic", "stage": 0, "row": 0, "width": 148, "height": 80 },
-    { "id": "apis", "type": "external", "label": "USGS · FX", "sublabel": "JSON", "stage": 0, "row": 2, "width": 148, "height": 80 },
+    { "id": "apis", "type": "external", "label": "USGS · Polygon · FRED", "sublabel": "JSON", "stage": 0, "row": 2, "width": 148, "height": 80 },
     { "id": "raw_landing", "type": "cloud", "label": "raw/ 착지", "sublabel": "warehouse", "tag": ".sha256", "stage": 1, "row": 0, "width": 148, "height": 80 },
     { "id": "path_io", "type": "backend", "label": "IO 매니저", "sublabel": "pa.Table", "tag": "경로 A", "stage": 2, "row": 0, "width": 148, "height": 80 },
     { "id": "path_direct", "type": "backend", "label": "직결 적재", "sublabel": "B · C · D", "tag": "IO 미사용", "stage": 2, "row": 2, "width": 148, "height": 80 },
-    { "id": "bronze", "type": "database", "label": "Iceberg bronze", "sublabel": "17 테이블", "tag": "JDBC", "stage": 3, "row": 1, "yOffset": 7, "width": 148, "height": 80 },
-    { "id": "silver", "type": "database", "label": "dbt silver", "sublabel": "22 모델", "tag": "gold 0건", "stage": 4, "row": 1, "width": 148, "height": 80 },
+    { "id": "bronze", "type": "database", "label": "Iceberg bronze", "sublabel": "동결 데이터셋", "tag": "JDBC", "stage": 3, "row": 1, "yOffset": 7, "width": 148, "height": 80 },
+    { "id": "silver", "type": "database", "label": "dbt silver", "sublabel": "22 모델", "tag": "mimic_iv", "stage": 4, "row": 1, "width": 148, "height": 80 },
     { "id": "flink_stream", "type": "messagebus", "label": "Flink 스트림", "sublabel": "usgs_water", "tag": "증분 전용", "stage": 4, "row": 2, "width": 148, "height": 80 }
   ],
   "flows": [
@@ -83,7 +83,7 @@
       "dot": "rose",
       "title": "선언된 공백",
       "items": [
-        "dbt 모델 22개는 전부 tags=['silver']이고 gold 태그는 0건이다. models/eicu/ 는 source.yml만 있고 모델이 0개라 이 그림의 silver는 mimic_iv뿐이다",
+        "이 그림은 Dagster에 남은 동결 경로만 그린다. 보안 데이터셋의 Airflow 경로(raw 스냅샷 → bronze → silver/gold → Discord)는 overview.md 데이터 흐름 표가 정본이다. models/eicu/ 는 source.yml만 있어 이 그림의 silver는 mimic_iv뿐이다",
         "append-only 경계: Flink가 증분 스캔으로 읽는 테이블은 스트리밍 소스뿐 아니라 조인 상대까지 replace/overwrite가 금지된다"
       ]
     }

@@ -49,10 +49,10 @@ coordinator가 SQL을 분해해 worker들에 분산하고, 메모리 기반 파�
 > Spark Connect 철거로 dbt 엔진이 필요해져 **번복**, K8s upstream 앱으로 올라왔다. 아래 「제거 이유」는 번복된 판단이며
 > 이력으로 남긴다.
 
-- **(현행) 역할**: dbt(`dbt-trino`)가 접속하는 쿼리 엔진. Iceberg 테이블을 읽고 써서 silver 모델을 만든다.
+- **(현행) 역할**: dbt(`dbt-trino`)가 접속하는 쿼리 엔진. Iceberg 테이블을 읽고 써서 silver·gold 모델을 만든다.
 - **(현행) 채택 이유**:
-  - **Iceberg JDBC 카탈로그 공유** — Trino와 Dagster(pyiceberg)가 **같은 Postgres `iceberg_catalog`** 를
-    재사용한다(별도 메타스토어 불필요, [overview.md](overview.md)).
+  - **Iceberg JDBC 카탈로그 공유** — Trino와 Airflow·Dagster(pyiceberg)가 **같은 CNPG `iceberg` DB**(카탈로그 이름
+    `iceberg`)를 재사용한다(별도 메타스토어 불필요, [overview.md](overview.md)).
   - **dbt 친화** — `dbt-trino` 어댑터로 SQL 변환을 선언적으로 관리.
   - **경량 SQL 전용** — 배치 SQL 변환이 주 워크로드라 범용 엔진(Spark)보다 단순(YAGNI).
 - **(번복됨) 제거 이유·트레이드오프**: 재설계에서 컴퓨트를 **Spark(배치)+Flink(스트림)** 2엔진으로 통일하며

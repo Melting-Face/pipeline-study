@@ -19,7 +19,8 @@ Dagster 정의를 Airflow DAG로 옮길 때 따르는 규칙이다. 첫 사례�
 
 ## 2. 규칙
 
-- **새 데이터셋은 Airflow 전용이다** — Dagster 정의·`test_parity.py` 대조를 만들지 않는다(Dagster는 철거 예정).
+- **새 데이터셋은 Airflow 전용이다** — Dagster 정의·`test_parity.py` 대조를 만들지 않는다
+  (Dagster는 동결 경로 — 철거 여부는 #337).
   아래 두 벌 공존 규칙은 **이관 중인 기존 데이터셋**에만 적용된다. 사례 `geeknews_items`·`geeknews_dbt`.
 - **DAG는 기본 일시정지**(`is_paused_upon_creation=True`)·`catchup=False`. 켜는 것은 사람이다.
 - **일자 파티션 DAG의 과거 구간은 backfill로만 채운다** — `dags trigger --logical-date`는 interval을
@@ -150,7 +151,7 @@ nvd_kev는 판정 전에 raw 전체를 받아 무결성 대조(`read_latest_kev`
 
 `outlets`가 있는 태스크가 Skip되면 Asset event가 나가는지 **미확인**이다(미관측). 저장소에는 이미지 고정판
 Airflow 3.2.2의 소스·문서 근거가 없다. 결과에 따라 하류가 매시 재빌드되는지가 갈린다.
-미션 ③에서 추가될 `alerts_dbt`(KEV Asset 소비자)도 event가 나가면 매시 재빌드된다. 사람이 실행한다.
+`alerts_dbt`(KEV Asset 소비자)도 event가 나가면 매시 재빌드된다. 사람이 실행한다.
 
 1. **대상** — event 축은 `nvd_kev`로 본다. `force=true` 회차는 같은 내용으로 새 회차를 써 load가 성공한다
    (양성 대조, event +1 기대). 이어서 기본값 회차를 돌리면 내용이 같아 `load_nvd_kev`가 Skip된다(판정 대상).
@@ -165,7 +166,7 @@ Airflow 3.2.2의 소스·문서 근거가 없다. 결과에 따라 하류가 매
      빈 것까지 확인한 뒤에 판정 회차를 돌린다.
      queued event 조회 수단과 paused DAG에서 큐가 쌓이는지는 3.2.2에서 미확인이다. 수단이 없으면 ⓑ는
      unpaused로만 보고, ⓒ는 양성 대조의 하류 run 생성 확인으로 대신한 뒤 그 사실을 결과 표에 적는다.
-   - ⓓ OR 스케줄 하류(미션 ③에서 추가될 `alerts_dbt`)는 하류 run 축에서 뺀다. 다른 Asset event가 섞여 귀속할 수 없다.
+   - ⓓ OR 스케줄 하류(`alerts_dbt`)는 하류 run 축에서 뺀다. 다른 Asset event가 섞여 귀속할 수 없다.
    - ⓔ 관측 창 동안 수동 Asset event를 만들지 않는다. REST로 셀 때 `source_task_id` 같은 필터를 걸지 않는다
      (필터가 Skip 쪽 event를 걸러 내면 증분 0이 관측이 아니라 필터의 결과가 된다).
 3. **관측 경로** — 각 회차 직후 Asset event 수를 센다(UI Asset 상세의 이벤트 목록, 또는 REST v2 asset events).

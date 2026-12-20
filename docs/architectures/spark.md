@@ -36,7 +36,7 @@ Spark는 **범용 분산 데이터 처리 엔진**이다. driver가 DAG를 스�
   - ~~**silver/gold SQL 마트를 dbt-spark로**~~ — **번복**: Spark Connect 철거로 dbt는 다시 **dbt-trino**(k8s Trino)다
     ([../redesign.md](../redesign.md) §3, [trino.md](trino.md)). Spark 시절 값과는 미대조.
   - ~~**Iceberg 유지보수를 Spark로**~~ — **번복**: 같은 이유로 Trino `ALTER TABLE … EXECUTE`로 되돌렸다.
-    Spark 배치(SparkApplication) 경로는 operator 교체(미션 C) 뒤 op config `engine`의 분기로 더한다.
+    유지보수 엔진은 이후 **Trino 하나로 확정**됐다 — Spark 배치 경로는 더하지 않는다.
   - **(후속) ML/윈도우 피처** — SQL로 표현이 어려운 계층(PySpark).
   - **실시간 스트리밍은 Flink 담당** — 배치=Spark, 스트림=Flink로 역할 분리([flink.md](flink.md)).
 - **실행 방식**: 네이티브 `spark-submit`(명령형) 대신 **선언형 `SparkApplication`(CRD, `spark.apache.org/v1`)** 을 쓴다.
