@@ -84,6 +84,8 @@ Apply complete! Resources: 5 added, 0 changed, 3 destroyed.
 ```
 
 - 성공 기준: 끝줄이 `완료`다. 선택 Secret은 `건너뜀`으로 나올 수 있다(`physionet-creds` — 자격 환경변수 미설정).
+- ⚠️ 위 관측은 NVD·알림 DAG가 생기기 전 것이다. 지금 스크립트는 `airflow-conn-polygon` 뒤에
+  `airflow-conn-nvd`·`airflow-conn-discord`·`airflow-alerts-watchlist`도 만든다(그 출력은 관측해 싣지 않았다).
 
 ```text
 # 관측: terraform -chdir=terraform/platform apply

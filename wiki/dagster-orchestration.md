@@ -16,9 +16,14 @@ dbt 모델도 `@dbt_assets`로 같은 단위가 되어 lineage에 올라온다.
 Dagster는 클러스터가 아니라 **호스트**에서 돈다.
 정의는 [`dagster_project/`](https://github.com/Melting-Face/pipeline-study/blob/main/dagster/dockerfile.d/src/src/dagster_project) 아래에 있다.
 
+> **지금 Dagster는 동결 경로다.** 새 데이터셋은 클러스터 안 Airflow가 맡고([airflow-on-k8s.md](airflow-on-k8s.md)),
+> 여기 남은 정의 — PhysioNet(MIMIC-IV·eICU)·USGS 수문·Polygon 뉴스·FRED·주식예측 dbt, Spark·Flink 트리거 자산,
+> Iceberg 유지보수 잡 — 는 신규 작업 없이 보존되며 스케줄은 모두 기본 정지로 선언돼 있다.
+> 아래 서술과 함정은 그 정의를 만들며 배운 것이다.
+
 - [`definitions.py`](https://github.com/Melting-Face/pipeline-study/blob/main/dagster/dockerfile.d/src/src/dagster_project/definitions.py)가
   `defs/`를 `load_defs`로 자동발견해 하나의 `Definitions`로 묶는다.
-- 데이터셋마다 `defs/<dataset>/`에 적재 `assets.py`와 dbt `dbt_assets.py`를 둔다.
+- 데이터셋마다 `defs/<dataset>/`에 적재 `assets.py`와 dbt `dbt_assets.py`를 둔다(둘 중 하나만 있는 데이터셋도 있다).
 - 공유 리소스는 [`defs/resources.py`](https://github.com/Melting-Face/pipeline-study/blob/main/dagster/dockerfile.d/src/src/dagster_project/defs/resources.py)에,
   공통 로직은 [`common/`](https://github.com/Melting-Face/pipeline-study/blob/main/dagster/dockerfile.d/src/src/dagster_project/common)에 둔다.
 
@@ -123,6 +128,8 @@ All definitions loaded successfully.
 하위 쪽: [Dagster 파티션](dagster-partitions.md)
 
 ### 왜 Dagster였나
+
+> 회고다 — 이 판단 뒤 클러스터 안 정기 실행 주체가 필요해져 새 데이터셋은 Airflow로 옮겨 갔다.
 
 이 프로젝트가 다루는 것은 "매일 도는 잡"이 아니라 **테이블**이다.
 원천 CSV를 Iceberg bronze로 넣고, dbt가 silver/gold로 올리고,

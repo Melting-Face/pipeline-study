@@ -2,6 +2,9 @@
 
 > 스터디 장. 상주 Spark SQL 엔드포인트를 로컬 모드에서 쿠버네티스 리소스 매니저로 옮기며 배운 것.
 > 결론부터 쓰면 — **`--master` 한 줄을 바꾸면 소유권·수명·자격증명 축 셋이 함께 열린다.**
+>
+> 회고다 — 그 상주 엔드포인트(Spark Connect)는 이후 철거됐고,
+> 지금 Spark는 Spark Operator의 `SparkApplication`으로만 돈다.
 
 ## 개념
 
