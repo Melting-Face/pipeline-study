@@ -8,7 +8,7 @@
 
 ```text
 공개 API·피드 (NVD · CISA KEV · GeekNews · GitHub)
-  → S3 raw 스냅샷               Airflow 수집 태스크
+  → S3 raw 스냅샷               Airflow 수집 태스크 (GitHub 트렌드는 여기까지)
   → Iceberg bronze              Airflow 적재 태스크
   → dbt silver/gold             Airflow Cosmos → k8s Trino
   → Discord 알림 · 노트북 탐색 · 분석 리포트
@@ -18,8 +18,15 @@
 
 데이터셋 축은 **보안·데이터베이스**다. 답하려는 질문은 셋이다 — ① DB 엔진별 CVE의 공개→패치 리드타임과
 KEV 비율 ② 커뮤니티·GitHub 트렌드와 취약점 공개의 관계 ③ CVE → CWE → CAPEC·ATT&CK 위협 매핑.
-그보다 앞서 학습용으로 적재한 의료·시장·수문 데이터셋은 **동결**(코드 보존, 신규 작업 없음)이고 호스트 Dagster
-경로에 남아 있다. 데이터셋별 용도·상태·도달 계층은 [데이터셋 허브](docs/dataset_schema.md)가 정본이다.
+
+- **구현된 것**: NVD·KEV·GeekNews의 raw → bronze → silver → gold와 gold를 읽는 Discord 알림, GitHub 트렌드 raw 수집.
+- **판정만 된 것**: 질문 ①·③의 나머지 입력(DB 엔진 릴리스·GHSA·MITRE CWE/CAPEC/ATT&CK)은 개인정보·재배포
+  판정만 끝났고 적재 코드가 없다([#338](https://github.com/Melting-Face/pipeline-study/issues/338)·
+  [#339](https://github.com/Melting-Face/pipeline-study/issues/339)). 세 질문에 답하는 리포트는 그 뒤의 일이다.
+- **동결된 것**: 그보다 앞서 학습용으로 적재한 의료·시장·수문 데이터셋. 코드는 호스트 Dagster 경로에 보존하고
+  신규 작업은 없다.
+
+데이터셋별 용도·상태·도달 계층은 [데이터셋 허브](docs/dataset_schema.md)가 정본이다.
 
 ## 스택
 

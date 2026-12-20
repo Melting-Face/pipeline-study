@@ -50,8 +50,8 @@ node "$ARCHIFY" visual-check "$OUT"/lakehouse-pipeline.html --json
 
 ## 수치의 유효 조건 (시제)
 
-스펙에는 **저절로 낡는 수치·목록**이 박혀 있다 — `dbt silver 22 모델` · `bronze 17 테이블` ·
-D3의 워커·가드 노드 · `gold 0건`.
+스펙에는 **저절로 낡는 수치·목록**이 박혀 있다 — D1 `dbt silver 22 모델`(mimic_iv) · D2의 컴포넌트 배치 ·
+D3의 워커·가드 노드.
 
 이것은 [`CLAUDE.md`](../../../CLAUDE.md) 문서 3축의 **②시제에서 걸리는 값**이고, 그럼에도 **수용한다** —
 근거는 수치가 이 그림의 설득력 자체이기 때문이다(일반화하면 「어떤 레이어가 있다」는 하나 마나 한
@@ -60,12 +60,11 @@ D3의 워커·가드 노드 · `gold 0건`.
 
 | 조건 | 갱신 대상 |
 |---|---|
-| `dagster/dockerfile.d/src/dbt_pipelines/models/**` 의 모델이 늘거나 줄 때 | D1 `dbt silver` 수치 |
-| Dagster 적재 자산이 늘거나 줄 때 | D1 `bronze` 수치 |
+| `dagster/dockerfile.d/src/dbt_pipelines/models/mimic_iv/**` 의 모델이 늘거나 줄 때 | D1 `dbt silver` 수치 |
+| 동결 데이터셋의 범주가 바뀌거나 Dagster 정의가 철거될 때(#337) | D1 전체(제목·「선언된 공백」 카드) |
 | `.claude/agents/*.md` 가 늘거나 줄 때 | D3 워커 노드 |
 | `scripts/*_guard.py` 또는 `.claude/settings.json` 의 `hooks` 배선이 바뀔 때 | D3 가드 노드 |
-| `gold` 태그가 처음 생길 때 | D1 「선언된 공백」 카드 |
-| 오퍼레이터·차트 버전이 바뀔 때 | D2 「이 그림이 그리지 않는 것」 카드 |
+| `gitops/apps/*` 앱이 늘거나 줄 때, 또는 Dagster·SeaweedFS의 배치가 바뀔 때 | D2 컴포넌트·「노출과 소유권」·「그리지 않는 것」 카드 |
 | `gitops/charts/catalog-postgres/templates/cluster.yaml` 의 `spec.plugins` 주석이 풀릴 때 | D2 「이 그림이 그리지 않는 것」 카드 |
 
 ⚠️ 아래 두 행은 **미해소 항목의 해소 트리거**다. 같은 실태가 [`docs/security.md`](../../security.md)·
