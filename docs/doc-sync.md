@@ -31,7 +31,7 @@
 | 환경변수 추가 | `.env.example` | `compose.yml`(앵커) → 코드(`EnvVar`) → `docs/operations.md` 전파 체인 |
 | **열린 작업**(공개 가능) | **GitHub Issues** — 규약은 [`conventions/issue.md`](conventions/issue.md) | 라벨은 `area:*` 1개와 `prio:*` 1개를 **둘 다** 붙인다.<br/>등록 전에 §실무 규칙 7 **축 3(위협)** 으로 공개 가능 판정을 먼저 한다. |
 | **진행 상태·미해결**(비공개) | `$OBSIDIAN_VAULT/status/`(`backlog.md`·`observations.md`·`_index.md`) | **볼트에 먼저 쓰고 `docs/`에서 지운다** — 반대 순서는 손실이 비가역이다. |
-| 데이터셋 스키마·피처 | `docs/dataset_schema.md` | 해당 `models/<dataset>/source.yml` · `schema.yml` |
+| 데이터셋 축·상태·스키마 | `docs/dataset_schema.md`(허브) + `docs/dataset_schema/*.md` | 해당 `models/<dataset>/source.yml` · `schema.yml` · `docs/security/datasets.md`(판정 행 — **적재 전**) · 허브의 상태 표·색인 |
 | 분석 규칙(gold·노트북·리포트) | `docs/conventions/analysis.md` | `CLAUDE.md` 분석 섹션 · `docs/conventions/dbt.md`(gold 레이어) · `docs/test.md`(grain 테스트) · `notebooks/README.md` |
 | 외부 공개(블로그·공유 자료) | `docs/conventions/publishing.md` | `CLAUDE.md` 운영 섹션 · `docs/README.md` 목차 · `docs/posts/README.md` · `docs/security.md`(반출 통제) |
 | 위키 스터디 장 | `wiki/**` | `wiki/_Sidebar.md`·`wiki/Home.md` 목차(페이지 추가 시 **한 벌**) · `docs/conventions/publishing.md` §4-1 |

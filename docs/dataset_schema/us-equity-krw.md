@@ -1,7 +1,8 @@
 # 미국 주식 원화 종가 (us_equity_krw)
 
-Iceberg 네임스페이스 `us_equity_krw`. 원천 테이블은 [`../dataset_schema.md`](../dataset_schema.md)의
-Frankfurter·Polygon 절이 갖고, 이 문서는 **둘을 조인해 원화 종가를 만드는 규칙**을 갖는다.
+Iceberg 네임스페이스 `us_equity_krw`. 원천 테이블은 [`frankfurter-fx.md`](frankfurter-fx.md)·
+[`polygon-market.md`](polygon-market.md)가 갖고(색인 [`../dataset_schema.md`](../dataset_schema.md), **동결 데이터셋**),
+이 문서는 **둘을 조인해 원화 종가를 만드는 규칙**을 갖는다.
 
 **질문**: 미국 종목 하나가 원화로 얼마인가 — 하루 한 번, 전일 종가 기준. 보유 수량·평가액은 다루지 않는다.
 

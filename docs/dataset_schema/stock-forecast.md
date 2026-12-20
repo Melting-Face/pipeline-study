@@ -1,7 +1,8 @@
 # 주식예측 실버 파이프라인 (stock_forecast)
 
-Iceberg 네임스페이스 `stock_forecast`. 원천 테이블은 [`../dataset_schema.md`](../dataset_schema.md)의
-Polygon·FRED 절이 갖고, 이 문서는 **그것들을 조인해 무엇을 만드는가**와 **왜 그렇게 만드는가**를 갖는다.
+Iceberg 네임스페이스 `stock_forecast`. 원천 테이블은 [`polygon-market.md`](polygon-market.md)·
+[`fred.md`](fred.md)가 갖고(색인 [`../dataset_schema.md`](../dataset_schema.md), **동결 데이터셋**),
+이 문서는 **그것들을 조인해 무엇을 만드는가**와 **왜 그렇게 만드는가**를 갖는다.
 
 ## 이 서브프로젝트만 원천 디렉터리와 1:1이 아니다
 

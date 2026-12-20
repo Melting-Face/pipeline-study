@@ -128,7 +128,7 @@
 
 | 출처 | 용도 | 참조 문서 |
 | --- | --- | --- |
-| [MIMIC-IV](https://physionet.org/content/mimiciv/) | 원천 데이터셋(icu·hosp 모듈) | [dataset_schema.md](dataset_schema.md) |
-| [eICU-CRD](https://physionet.org/content/eicu-crd/) | 원천 데이터셋 | [dataset_schema.md](dataset_schema.md) |
-| [mimic-code concepts](https://github.com/MIT-LCP/mimic-code) | 실버 모델(SOFA·Sepsis-3) 원 로직 | [dataset_schema.md](dataset_schema.md) |
-| [Sepsis-3 (JAMA 2016)](https://jamanetwork.com/journals/jama/fullarticle/2492881) | Sepsis-3 정의(SOFA≥2 + 감염 의심) | [dataset_schema.md](dataset_schema.md) |
+| [MIMIC-IV](https://physionet.org/content/mimiciv/) | 원천 데이터셋(icu·hosp 모듈) | [dataset_schema/physionet.md](dataset_schema/physionet.md) |
+| [eICU-CRD](https://physionet.org/content/eicu-crd/) | 원천 데이터셋 | [dataset_schema/physionet.md](dataset_schema/physionet.md) |
+| [mimic-code concepts](https://github.com/MIT-LCP/mimic-code) | 실버 모델(SOFA·Sepsis-3) 원 로직 | [dataset_schema/physionet.md](dataset_schema/physionet.md) |
+| [Sepsis-3 (JAMA 2016)](https://jamanetwork.com/journals/jama/fullarticle/2492881) | Sepsis-3 정의(SOFA≥2 + 감염 의심) | [dataset_schema/physionet.md](dataset_schema/physionet.md) |
