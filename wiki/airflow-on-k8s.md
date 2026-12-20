@@ -28,13 +28,14 @@ Dagster는 클러스터에 배포하지 않으므로 정기 실행 주체가 없
 | 순수 로직 | [`images/airflow/dags/lakehouse/`](https://github.com/Melting-Face/pipeline-study/blob/main/images/airflow/dags/lakehouse) — Airflow를 import하지 않는다 |
 | 이미지 테스트 | [`images/airflow/tests/`](https://github.com/Melting-Face/pipeline-study/blob/main/images/airflow/tests) |
 
-- DAG 구성(`images/airflow/dags/`의 DAG 파일 기준):
+- 주요 DAG 구성(`images/airflow/dags/` 기준, 수동 확인용 `hello`는 뺐다). `→`는 **Asset 갱신 트리거**다:
 
   | 묶음 | DAG | 하는 일 |
   | --- | --- | --- |
-  | NVD 취약점 | `nvd_cves`·`nvd_cve_history`·`nvd_kev` → `nvd_dbt` | API 응답을 S3 raw 스냅샷으로 착지 → bronze 적재. bronze Asset 갱신이 silver dbt를 트리거한다 |
+  | NVD 취약점 | `nvd_cves`·`nvd_cve_history` → `nvd_dbt` | NVD API 응답을 S3 raw 스냅샷으로 착지 → bronze 적재. 두 bronze Asset이 모두 갱신되면 silver dbt가 돈다 |
+  | CISA KEV | `nvd_kev` → `alerts_dbt` | KEV 카탈로그 파일을 raw 착지 → bronze(전체 교체). KEV Asset은 알림 dbt가 소비한다 |
   | GeekNews | `geeknews_items` → `geeknews_dbt` | Atom 피드를 raw·bronze로, silver는 Asset 트리거 |
-  | 알림 | `alerts_dbt` → `alerts_kev` · `alerts_digest` | `tag:alerts` 모델(gold 포함)을 빌드하고, gold를 읽어 본인 Discord 채널로 보낸다 |
+  | 알림 | `alerts_dbt` → `alerts_kev` · `alerts_digest`(cron 매일 08:30 KST) | `tag:alerts` 모델(gold 포함)을 빌드하고, gold를 읽어 본인 Discord 채널로 보낸다. `alerts_kev`는 gold Asset 트리거, `alerts_digest`는 시각 스케줄이다 |
   | GitHub 트렌드 | `github_trending` | raw JSON까지만 |
   | 동결(Dagster 이관분) | `fx_rates_daily`·`equity_ohlcv_daily` → `us_equity_krw_dbt` | 환율·시세 bronze, 원화 종가 dbt. 신규 작업 없음 |
 
@@ -177,7 +178,7 @@ raw 착지 스킵은 쓰기를 줄이는 선택 단계일 뿐 판정이 아니�
 - 「raw 쓰기 성공 → 적재 실패」 회차를 다음 회차가 다시 적재한다
   (raw 사이드카와 대조하면 이미 받은 것으로 보여 건너뛴다).
 - 판정이 데이터와 같은 커밋에 실린다(속성은 append와 원자적이다).
-- append·overwrite 테이블 양쪽에 쓸 수 있다.
+- 설계상 append·overwrite 테이블 양쪽에 쓸 수 있다(overwrite 헬퍼는 그 인자를 아직 넘기지 않는다).
 
 근거와 약점(컴팩션 뒤 조상 스냅샷이 만료되면 한 번 다시 적재한다)은
 [docs/conventions/airflow.md](https://github.com/Melting-Face/pipeline-study/blob/main/docs/conventions/airflow.md)
