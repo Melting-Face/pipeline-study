@@ -137,7 +137,7 @@ ArgoCD 앱 목록(`gitops/apps/`)에 등록하지 않고 창 안에서 띄웠다
 | 처리 | Flink SQL | Kafka Streams(JVM 앱) 또는 ksqlDB(상주 1개 추가) |
 | Iceberg 쓰기 | Flink Iceberg 싱크가 카탈로그에 직접 | Kafka Connect Iceberg Sink 경유 — **홉 1개 증가** |
 | 상태·정확성 | RocksDB + 체크포인트 `10s`·`EXACTLY_ONCE` → `s3://warehouse/flink-checkpoints` | RocksDB + **changelog 토픽** — 상태가 브로커에도 쌓인다 |
-| 자원 | JM `1000m`/`2048Mi` · TM `1000m`/`2048Mi`(잡 제출 시) · Operator 컨트롤러+웹훅 합계 `300m`/`768Mi` — **예산표 선언값**(실측 아님) | ⚠️ **미측정** — 정본 예산표에 항목 자체가 없다 |
+| 자원 | JM `1000m`/`2048Mi` · TM `1000m`/`2048Mi`(잡 제출 시) · Operator 컨트롤러 `200m`/`512Mi`(웹훅 끔) — **선언값**(`gitops/charts/flink-operator/values.yaml`, 실측 아님) | ⚠️ **미측정** — 정본 예산표에 항목 자체가 없다 |
 | Dagster 연동 | `flink_iceberg_batch` 자산이 **배치 경로**를 관통(CR 기동 → SQL → `finally` teardown) | 없다. 새로 설계해야 하고 `PipesK8sClient`를 못 쓰는 제약은 동일하게 재발한다 |
 | 진척 | 🚧 **선언 등급** — 저장소 선언은 있고 클러스터 관측 범위는 [flink.md](flink.md) §위치가 가리키는 정본이 갖는다. 실시간 피처·스트림 수명주기 **미착수** | **0** |
 | 버전 족쇄 | Iceberg가 정한다 — Flink `2.1.3` + Iceberg `1.11.0` | Connect ↔ Iceberg 지원 짝을 새로 찾아야 한다 |

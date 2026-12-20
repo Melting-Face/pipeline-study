@@ -9,29 +9,29 @@
       "entries": {
         "external": { "label": "호스트" },
         "cloud": { "label": "진입 · 레지스트리" },
-        "backend": { "label": "컴퓨트" },
+        "backend": { "label": "컴퓨트 · 쿼리 엔진" },
         "frontend": { "label": "오케스트레이터" },
-        "database": { "label": "스토어 (셸 소유)" }
+        "database": { "label": "스토어" }
       }
     },
     "views": [
       {
         "id": "catalog-share",
         "label": "카탈로그 공유",
-        "focus": ["dagster", "flinksession", "catalogpg"],
+        "focus": ["airflow", "trino", "flinksession", "catalogpg"],
         "note": "엔진들이 같은 Iceberg JDBC 카탈로그를 본다 — 같은 서버, 다른 DB, 다른 롤."
       },
       {
         "id": "exposure",
         "label": "노출 경로",
-        "focus": ["podman", "ingress", "dagster"],
-        "note": "고정 진입점은 kind 8080/8443 둘뿐이다."
+        "focus": ["podman", "ingress", "airflow", "trino"],
+        "note": "고정 진입점은 kind 8080/8443 둘뿐이다. JDBC·S3는 port-forward 또는 호스트 포트로 닿는다."
       },
       {
         "id": "submit",
-        "label": "컴퓨트 제출",
-        "focus": ["dagster", "flinksession", "registry"],
-        "note": "Spark은 CRD 생성, Flink는 kubectl exec — 제출 경로가 다르다."
+        "label": "정기 실행과 수동 제출",
+        "focus": ["airflow", "trino", "dagster", "flinksession"],
+        "note": "정기 실행은 클러스터 안 Airflow(dbt는 Trino), Flink 잡 제출은 호스트 Dagster의 kubectl exec이다."
       }
     ]
   },
@@ -45,27 +45,32 @@
     "cellH": 64
   },
   "components": [
-    { "id": "registry", "type": "cloud", "label": "kind-registry", "sublabel": "127.0.0.1:5001", "row": 2, "col": 1 },
+    { "id": "dagster", "type": "frontend", "label": "Dagster", "sublabel": "호스트 · 동결 경로", "tag": "host-dagster", "row": 0, "col": 0 },
     { "id": "podman", "type": "external", "label": "podman machine", "sublabel": "rootful", "tag": "8 vCPU / 26GB", "row": 1, "col": 0 },
-    { "id": "ingress", "type": "cloud", "label": "ingress-nginx", "sublabel": "v1.15.1", "tag": "hostPort 80/443", "row": 1, "col": 1 },
-    { "id": "dagster", "type": "frontend", "label": "Dagster", "sublabel": "webserver + daemon", "tag": "Terraform", "row": 1, "col": 2 },
-    { "id": "flinksession", "type": "backend", "label": "Flink 세션 JM", "sublabel": "SQL ConfigMap", "tag": "워크로드", "row": 2, "col": 2 },
-    { "id": "seaweedfs", "type": "database", "label": "SeaweedFS", "sublabel": "S3 :8333", "tag": "PVC 20Gi", "row": 0, "col": 3 },
+    { "id": "registry", "type": "cloud", "label": "kind-registry", "sublabel": "127.0.0.1:5001", "tag": "러너 이미지", "row": 2, "col": 0 },
+    { "id": "ingress", "type": "cloud", "label": "ingress-nginx", "sublabel": "스택 B", "tag": "hostPort 80/443", "row": 1, "col": 1 },
+    { "id": "airflow", "type": "frontend", "label": "Airflow", "sublabel": "Celery + K8s executor", "tag": "ArgoCD", "row": 1, "col": 2 },
+    { "id": "trino", "type": "backend", "label": "Trino", "sublabel": "dbt · 유지보수", "tag": "ArgoCD", "row": 0, "col": 2 },
+    { "id": "flinksession", "type": "backend", "label": "Flink 세션 JM", "sublabel": "쓸 때만 기동", "tag": "워크로드", "row": 2, "col": 2 },
+    { "id": "seaweedfs", "type": "database", "label": "SeaweedFS", "sublabel": "S3 :8333", "tag": "스택 A 컨테이너", "row": 0, "col": 3 },
     { "id": "catalogpg", "type": "database", "label": "catalog-postgres", "sublabel": "-rw :5432", "tag": "CNPG Cluster", "row": 1, "col": 3 }
   ],
   "boundaries": [
     {
       "kind": "region",
       "label": "kind 클러스터 lakehouse",
-      "wraps": ["registry", "ingress", "dagster", "flinksession", "seaweedfs", "catalogpg"]
+      "wraps": ["ingress", "airflow", "trino", "flinksession", "catalogpg"]
     }
   ],
   "connections": [
     { "id": "host-entry", "from": "podman", "to": "ingress", "label": "8080 / 8443", "variant": "emphasis" },
-    { "id": "ui-http", "from": "ingress", "to": "dagster", "label": "HTTP", "variant": "emphasis", "labelDy": 18 },
-    { "id": "image-pull", "from": "registry", "to": "dagster", "label": "image pull", "variant": "dashed" },
+    { "id": "ui-http", "from": "ingress", "to": "airflow", "label": "HTTP", "variant": "emphasis", "labelDy": 18 },
+    { "id": "airflow-dbt", "from": "airflow", "to": "trino", "label": "dbt (Cosmos)", "variant": "emphasis" },
+    { "id": "trino-catalog", "from": "trino", "to": "catalogpg", "label": "JDBC" },
+    { "id": "airflow-catalog", "from": "airflow", "to": "catalogpg", "label": "pyiceberg", "variant": "emphasis", "labelDx": -38 },
+    { "id": "trino-s3", "from": "trino", "to": "seaweedfs", "label": "S3 (ExternalName)", "variant": "dashed" },
+    { "id": "image-pull", "from": "registry", "to": "flinksession", "label": "image pull", "variant": "dashed" },
     { "id": "flink-exec", "from": "dagster", "to": "flinksession", "label": "kubectl exec", "labelDy": 24 },
-    { "id": "dagster-catalog", "from": "dagster", "to": "catalogpg", "label": "psycopg2", "variant": "emphasis", "labelDx": -38 },
     { "id": "flink-catalog", "from": "flinksession", "to": "catalogpg", "label": "JDBC" }
   ],
   "cards": [
@@ -73,7 +78,7 @@
       "dot": "cyan",
       "title": "카탈로그 공유",
       "items": [
-        "Dagster(pyiceberg)·SparkApplication·Flink가 같은 Iceberg JDBC 카탈로그를 본다 — 카탈로그 이름은 전 엔진 iceberg로 통일한다",
+        "Airflow·Dagster(pyiceberg)·Trino·SparkApplication·Flink가 같은 Iceberg JDBC 카탈로그를 본다 — 카탈로그 이름은 전 엔진 iceberg로 통일한다",
         "같은 서버·다른 DB·다른 롤이다. ICEBERG_CATALOG_USER 미지정 시 POSTGRES_USER로 폴백해 접속은 되고 테이블 접근에서 거부되는 부분 성공이 생긴다"
       ]
     },
@@ -82,14 +87,14 @@
       "title": "노출과 소유권",
       "items": [
         "gRPC 노출 경로(Spark Connect)는 철거됐다 — Ingress로 나가는 것은 HTTP뿐이다. TLS 소비자가 0이 돼 cert-manager도 철거했다(B3)",
-        "소유권 4축: Terraform(helm 3 + manifest 18) / 셸(스테이트풀 — destroy 시 PVC 소실) / 온디맨드 / 워크로드. kubectl apply로 TF 소유 리소스를 덮으면 필드 소유권이 kubectl-patch로 넘어가 plan은 잡고 apply는 실패한다"
+        "소유권은 셋이다: 스택 A(kind 클러스터·SeaweedFS 컨테이너 — 데이터는 호스트 바인드라 destroy에도 남는다) / 스택 B(ingress-nginx·ArgoCD) / ArgoCD(gitops/ — 오퍼레이터·CNPG·Trino·Airflow·Prometheus). Dagster는 클러스터에 배포하지 않는다"
       ]
     },
     {
       "dot": "rose",
       "title": "이 그림이 그리지 않는 것",
       "items": [
-        "오퍼레이터 3종(Spark 1.8.0 · Flink 1.15.0 · CNPG 0.29.0)은 Terraform이 helm으로 설치한다 — 제어 평면이라 데이터·노출 경로인 이 그림에서 뺐다",
+        "오퍼레이터 3종(Spark · Flink · CNPG)과 Prometheus는 ArgoCD가 gitops/charts/에서 수렴시킨다 — 제어 평면·관측이라 데이터·노출 경로인 이 그림에서 뺐다",
         "선언만 있고 배선되지 않은 것: CNPG spec.plugins는 주석 처리라 Barman은 설치됐지만 미배선(SeaweedFS PutObject InternalError, 원인 미규명)"
       ]
     }

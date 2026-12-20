@@ -81,22 +81,25 @@ sparksql은 RF01이 기본 비활성이라 드러나지 않았다). 해당 줄�
 | `gold` (marts)          | 분석/소비용 집계              | `table`              |
 
 > **gold 레이어의 실행 기준(언제 만드나·grain·네이밍·테스트)은 [`analysis.md`](analysis.md) §2가 정본**이다.
-> 여기서는 레이어 표기(tag)와 디렉터리 규칙만 정한다. **현재 gold 모델은 0개**이며,
-> 같은 조회가 3회 이상 반복되거나 리포트가 그 수치를 인용하는 시점에 silver에서 승격한다.
+> 여기서는 레이어 표기(tag)와 디렉터리 규칙만 정한다. 같은 조회가 3회 이상 반복되거나 리포트가 그 수치를
+> 인용하는 시점에 silver에서 승격한다. gold 모델 목록은 아래 트리의 `gold` 표시이고, 「몇 개인가」는
+> `git grep -l "'gold'" -- 'dagster/dockerfile.d/src/dbt_pipelines/models/**/*.sql'`로 센다(파일 수 = 모델 수).
 
-현재 구조(코드 기준):
+현재 구조(코드 기준). 범주(유지·동결)는 [데이터셋 허브](../dataset_schema.md), 빌드 주체는 괄호 안이다.
 
 ```text
 models/
-├── eicu/              # 서브프로젝트(데이터셋)명 = dagster_project/defs/eicu
-│   └── source.yml     # Dagster 적재분(dbt 미생성) source 선언 (실버 모델 미이식)
-└── mimic_iv/          # = dagster_project/defs/mimic_iv
-    ├── source.yml     # 적재 11테이블 source 선언
-    └── tables/        # 실버 모델 22개 — config(tags=['silver'])
-        ├── sofa.sql               # SOFA 6장기 점수
-        ├── sepsis3.sql            # Sepsis-3 onset
-        ├── suspicion_of_infection.sql
-        └── ...                    # vitalsign · gcs · icustay_hourly 등 (mimic-code 포팅)
+├── nvd/               # 유지 — bronze는 Airflow 적재분(source)
+│   └── tables/        # silver 6(nvd_kev_entries 포함) + gold nvd__cve_digest
+│                      #   (silver 5는 Airflow nvd_dbt, tag:alerts 모델은 alerts_dbt)
+├── geeknews/          # 유지 — silver geeknews_items_latest(geeknews_dbt) + gold geeknews__cve_links(alerts_dbt)
+├── us_equity_krw/     # 동결 — silver fx_usdkrw_daily + gold us_equity_krw__close_daily(Airflow us_equity_krw_dbt)
+├── stock_forecast/    # 동결 — silver 10 + gold stock_forecast__direction_training_h1
+│                      #   (Dagster 소유 9 · Airflow us_equity_krw_dbt 2)
+├── mimic_iv/          # 동결 — 실버 22개(SOFA → Sepsis-3, mimic-code 포팅, Dagster)
+│   ├── source.yml     # 적재 11테이블 source 선언
+│   └── tables/        # sofa.sql · sepsis3.sql · suspicion_of_infection.sql · …
+└── eicu/              # 동결 — source.yml만 있다(실버 모델 미이식)
 ```
 
 > - 새 모델은 해당 **데이터셋 디렉토리** 안에 추가하고, 레이어는 `+tags`(또는 모델 내

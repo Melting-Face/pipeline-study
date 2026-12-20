@@ -5,9 +5,12 @@
 
 | 스펙 | 타입 | 무엇을 그리는가 |
 |---|---|---|
-| [`lakehouse-pipeline.dataflow.json`](lakehouse-pipeline.dataflow.json) | `dataflow` | 원천 → S3 착지 → 적재 경로 → Iceberg bronze → dbt silver·Flink |
-| [`local-k8s.architecture.json`](local-k8s.architecture.json) | `architecture` | kind on Podman 런타임 배치 — 노출 경로와 Iceberg JDBC 카탈로그 공유 |
+| [`lakehouse-pipeline.dataflow.json`](lakehouse-pipeline.dataflow.json) | `dataflow` | **동결 경로(Dagster)** — 원천 → S3 착지 → 적재 경로 → Iceberg bronze → dbt silver·Flink |
+| [`local-k8s.architecture.json`](local-k8s.architecture.json) | `architecture` | kind on Podman 런타임 배치 — Airflow·Trino, 노출 경로와 Iceberg JDBC 카탈로그 공유 |
 | [`agent-orchestration.workflow.json`](agent-orchestration.workflow.json) | `workflow` (schema v2) | supervisor → 워커 → 게이트 2단 → 저널 |
+
+> 보안 데이터셋의 **Airflow 적재 흐름은 그림이 없다**(선언된 공백) — 정본은
+> [overview.md](../overview.md) 「데이터 흐름」 표다. 스펙을 고친 뒤의 렌더 결과는 archify 등재 전이라 확인하지 못했다.
 
 세 장은 **서로 다른 축**이다(데이터 흐름 / 런타임 배치 / 통제 배선). 한 장에 합치지 않는다.
 

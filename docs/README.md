@@ -27,9 +27,9 @@
 
 | 문서 | 역할 | 다루는 결정 |
 | --- | --- | --- |
-| [전체 아키텍처](architectures/overview.md) | 현행 배치와 데이터 흐름 | Dagster · dbt · Iceberg · SeaweedFS 스택과 bronze 적재 템플릿 |
-| [Dagster](architectures/dagster.md) | 호스트에서 도는 오케스트레이터 — 적재 자산과 dbt 자산을 정의·실행한다 | 배치 결정 기록(in-cluster는 철거, 현행은 호스트) |
-| [Airflow](architectures/airflow.md) | 클러스터 안 오케스트레이터 — Dagster에서 이관한 DAG를 실행한다 | 클러스터 안 정기 실행 주체 · executor · 메타 DB 위치 |
+| [전체 아키텍처](architectures/overview.md) | 현행 배치와 데이터 흐름 | Airflow · dbt · Trino · Iceberg · SeaweedFS 스택, gold → Discord 발신, 동결 경로(Dagster) |
+| [Airflow](architectures/airflow.md) | 클러스터 안 오케스트레이터 — 보안 데이터셋의 적재·dbt 변환·알림 발신을 실행한다 | 클러스터 안 정기 실행 주체 · executor · 메타 DB 위치 |
+| [Dagster](architectures/dagster.md) | 호스트에서 도는 오케스트레이터 — 동결 데이터셋의 적재·dbt 자산과 Iceberg 유지보수 잡을 정의한다 | 배치 결정 기록(in-cluster는 철거, 현행은 호스트) |
 | [Trino](architectures/trino.md) | silver/gold 변환 — dbt가 k8s Trino에서 SQL을 실행하고, Trino는 Iceberg 유지보수도 맡는다 | 채택(재설계의 제거 결정 번복) |
 | [Spark](architectures/spark.md) | 대용량 배치 엔진 — Spark Operator가 `SparkApplication`을 실행한다 | 재설계 컴퓨트 |
 | [Flink](architectures/flink.md) | 스트림 엔진 PoC — Iceberg 스트리밍 읽기, 세션 클러스터는 쓸 때만 띄운다 | 재설계 컴퓨트 |
@@ -46,14 +46,12 @@
 
 ## 데이터셋 · 분석
 
-- [데이터셋 스키마·피처](dataset_schema.md) — 원천 스키마 정본(의료·환율·수문·시장·거시·GitHub)과 SOFA→Sepsis-3 매핑
-- ↳ [주식예측 실버](dataset_schema/stock-forecast.md) — 누수 방지 3축(세션 배정·as-of·라벨 격리)과
-  그 게이트·**선언된 공백**
-- ↳ [미국 주식 원화 종가](dataset_schema/us-equity-krw.md) — 교차 USD/KRW·as-of 환율·시각 차이 오차와 그 게이트
-- ↳ [USGS 수문](dataset_schema/usgs-water.md) — append 전용 bronze 2테이블·의도된 중복과 dedup 키, Flink 파생
-- ↳ [NVD 취약점](dataset_schema/nvd.md) — raw 스냅샷(커밋 표지·force 재수집)과 bronze 3테이블(CVE·변경 이력·KEV)
-- ↳ [GitHub 트렌드](dataset_schema/github-trending.md) — Airflow가 남기는 raw JSON 레이아웃·필드,
-  「트렌드」 근사의 한계와 차분 소비. bronze 적재는 [설계](dataset_schema/github-trending-bronze.md)만 있고 구현 전이다
+- [**데이터셋 허브**](dataset_schema.md) — 데이터셋 축 결정(보안·DB, 분석 질문 3개), 유지·동결·판정만 범주,
+  데이터셋별 용도·오케스트레이터·도달 계층 표. 원천 스키마 하위 문서의 색인도 여기 있다
+- ↳ 유지: [NVD 취약점](dataset_schema/nvd.md) · [GeekNews](dataset_schema/geeknews.md) ·
+  [Discord 발신 기록](dataset_schema/alerts.md) · [GitHub 트렌드](dataset_schema/github-trending.md)
+- ↳ 동결: [PhysioNet(SOFA→Sepsis-3)](dataset_schema/physionet.md) · [USGS 수문](dataset_schema/usgs-water.md) ·
+  [주식예측 실버](dataset_schema/stock-forecast.md) 외 — 전체는 허브 색인
 - [분석 컨벤션](conventions/analysis.md) — 규칙 정본
 - [`notebooks/README.md`](../notebooks/README.md) — Jupyter Lab 실행·Trino 접속·셀 출력 통제
 - 리포트는 `docs/analyses/<NN>-<slug>.md`에 쌓는다
@@ -88,7 +86,8 @@
 | [공통](conventions/general.md) | 언어·들여쓰기·커밋 메시지·릴리스·pre-commit·**문서 작성 규약** |
 | [Git 워크플로](conventions/git.md) | 브랜치·커밋 단위·**worktree 의무화**(루트는 읽기 전용) |
 | [Python](conventions/python.md) | ruff·타입 힌트·예외·의존성·스크립트 절차형 |
-| [Dagster](conventions/dagster.md) | 함수형 에셋 정의·메타데이터·잡·스케줄 · 호스트 실행 |
+| [Airflow](conventions/airflow.md) | **새 데이터셋은 Airflow 전용** · 로직은 `lakehouse` 순수 패키지, DAG는 배선 · 무변경 스킵 마커 |
+| [Dagster](conventions/dagster.md) | 함수형 에셋 정의·메타데이터·잡·스케줄 · 호스트 실행(동결 경로) |
 | [dbt](conventions/dbt.md) | 레이어링·네이밍·테스트·sqlfluff·**방언 흡수** |
 | [데이터 품질](conventions/data-quality.md) | 품질 6차원·실패 시 **차단/경고/관측** 3등급·보증 범위 |
 | [분석](conventions/analysis.md) | gold / 노트북 / 리포트 **3층 분리**와 배치 기준 |
@@ -101,6 +100,8 @@
 | [Kubernetes](conventions/k8s.md) | 워크로드·requests/limits·probe·RBAC·Operator·Ingress |
 | [CNPG Postgres](conventions/k8s/cnpg.md) | 카탈로그·메타 DB · 선언 롤 · 백업 · PVC 제약 |
 | [aws-chunked 체크섬](conventions/k8s/checksum.md) | SeaweedFS 호환 env · **SDK 버전 경계** · 오진 갈래 |
+| [컨테이너 PID 상한](conventions/k8s/pids.md) | kind on podman 노드의 PID 상한 · 값의 단일 출처 |
+| [Issue 규약](conventions/issue.md) | 공개 판정 먼저 · 라벨 2축(`area:*`·`prio:*`) |
 | [Terraform/IaC](conventions/terraform.md) | 스택 구조·버전 고정·state 커밋 금지 |
 | [에이전트 오케스트레이션](conventions/agents.md) | AI 세션 2계층·권한·게이트·저널 |
 | [Codex 에이전트 구성](conventions/codex.md) | Claude와 분리된 Codex 지침·워커·권한·hook·스킬 운영 |

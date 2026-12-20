@@ -1,26 +1,32 @@
 # PIPELINE STUDY
 
-성격이 다른 여러 도메인의 데이터셋을 하나의 레이크하우스 패턴으로 적재·변환하고,
-재현 가능한 분석 질문까지 연결하는 학습·포트폴리오 프로젝트다. **파이프라인은 수단이고 분석이 목적**이다.
+공개 보안 데이터(취약점·악용 카탈로그·커뮤니티 피드)를 로컬 Kubernetes 위 레이크하우스에 적재·변환하고,
+재현 가능한 분석 질문과 알림까지 연결하는 학습·포트폴리오 프로젝트다. **파이프라인은 수단이고 분석이 목적**이다.
 
 > 이 문서와 [`docs/`](docs/README.md)의 독자는 둘이다 — **위층은 검토자**(무엇을 왜 만들었나를 몇 분에),
 > **아래층·`docs/`는 학습자**(클론해 자기 환경에서 돌리고 고친다). 위층은 「빠른 시작」 앞까지다.
 
 ```text
-원천 파일
-  → Dagster 적재
-  → Iceberg bronze
-  → dbt silver/gold
-  → 노트북 탐색
-  → 분석 리포트
+공개 API·피드 (NVD · CISA KEV · GeekNews · GitHub)
+  → S3 raw 스냅샷               Airflow 수집 태스크
+  → Iceberg bronze              Airflow 적재 태스크
+  → dbt silver/gold             Airflow Cosmos → k8s Trino
+  → Discord 알림 · 노트북 탐색 · 분석 리포트
 ```
+
+## 무엇에 쓰나
+
+데이터셋 축은 **보안·데이터베이스**다. 답하려는 질문은 셋이다 — ① DB 엔진별 CVE의 공개→패치 리드타임과
+KEV 비율 ② 커뮤니티·GitHub 트렌드와 취약점 공개의 관계 ③ CVE → CWE → CAPEC·ATT&CK 위협 매핑.
+그보다 앞서 학습용으로 적재한 의료·시장·수문 데이터셋은 **동결**(코드 보존, 신규 작업 없음)이고 호스트 Dagster
+경로에 남아 있다. 데이터셋별 용도·상태·도달 계층은 [데이터셋 허브](docs/dataset_schema.md)가 정본이다.
 
 ## 스택
 
 | 기술 | 역할 한 줄 | 상세 |
 | --- | --- | --- |
-| Dagster | 호스트에서 도는 오케스트레이터 — 적재 자산과 dbt 자산을 정의·실행한다 | [dagster](docs/architectures/dagster.md) |
-| Airflow | 클러스터 안 오케스트레이터 — Dagster에서 이관한 DAG를 실행한다 | [airflow](docs/architectures/airflow.md) |
+| Airflow | 클러스터 안 오케스트레이터 — 보안 데이터셋의 적재·dbt 변환·알림 발신을 실행한다 | [airflow](docs/architectures/airflow.md) |
+| Dagster | 호스트에서 도는 오케스트레이터 — 동결 데이터셋의 적재·dbt 자산과 Iceberg 유지보수 잡을 정의한다 | [dagster](docs/architectures/dagster.md) |
 | dbt · Trino | silver/gold 변환 — dbt가 k8s Trino에서 SQL을 실행하고, Trino는 Iceberg 유지보수도 맡는다 | [trino](docs/architectures/trino.md) |
 | Iceberg · CNPG | 테이블 포맷과 JDBC 카탈로그 — 모든 엔진이 카탈로그 `iceberg` 하나를 공유한다 | [cnpg](docs/conventions/k8s/cnpg.md) |
 | SeaweedFS | S3 호환 오브젝트 스토리지 — 클러스터 밖 컨테이너(Terraform 스택 A) | [storage](docs/architectures/storage.md) |
@@ -33,6 +39,10 @@
 
 ## 핵심 판단
 
+- 데이터셋 축을 보안·DB로 좁히고 그 밖의 데이터셋은 지우지 않고 동결했다 —
+  [데이터셋 허브 「데이터셋 축 결정」](docs/dataset_schema.md#데이터셋-축-결정)
+- 새 데이터셋은 클러스터 안 Airflow 전용이다 — 호스트 Dagster는 클러스터에 정기 실행 주체를 두지 못했다 —
+  [Airflow 「왜 이걸 골랐나」](docs/architectures/airflow.md)
 - Trino 제거 결정을 번복하고 dbt 엔진으로 유지했다 — [재설계 「Trino 제거 결정 번복」](docs/redesign.md#trino-제거-결정-번복)
 - S3를 클러스터 밖에 뒀다 — 재생성 때 레이크가 같이 사라지지 않게 — [재설계 「그 외 결정」](docs/redesign.md#그-외-결정)
 - 카탈로그 Postgres를 CNPG로 관리한다 — 재기동만으로 카탈로그가 소멸한 뒤 — [재설계 「그 외 결정」](docs/redesign.md#그-외-결정)
@@ -91,10 +101,10 @@ Dagster는 클러스터에 배포하지 않고 호스트에서 돌린다.
 
 | 축 | 하는 일 | 규칙 정본 |
 | --- | --- | --- |
-| 파이프라인 | S3 → Iceberg 적재, dbt 변환, 오케스트레이션 | [Dagster](docs/conventions/dagster.md) · [dbt](docs/conventions/dbt.md) |
+| 파이프라인 | raw 착지 → Iceberg 적재, dbt 변환, 오케스트레이션 | [Airflow](docs/conventions/airflow.md) · [dbt](docs/conventions/dbt.md) · 동결 경로 [Dagster](docs/conventions/dagster.md) |
 | 분석 | gold 지표·코호트, 노트북 탐색, 리포트 | [분석](docs/conventions/analysis.md) |
 
-데이터셋과 분석 질문은 [데이터셋 스키마·피처](docs/dataset_schema.md), 전체 구성과
+데이터셋과 분석 질문은 [데이터셋 허브](docs/dataset_schema.md), 전체 구성과
 데이터 흐름은 [아키텍처 개요](docs/architectures/overview.md)에서 확인할 수 있다.
 
 ### dbt 모델 작업
@@ -126,8 +136,9 @@ uv run --group notebook jupyter lab --port 8889 --notebook-dir ../../../notebook
 
 ```shell
 pre-commit run --all-files
+bash images/airflow/tests/lib.test.sh       # Airflow lakehouse 패키지 단위 테스트(접속 없음, CI 필수 체크)
 
-cd dagster/dockerfile.d/src
+cd dagster/dockerfile.d/src                  # 이하 동결 경로(Dagster) 검사
 DAGSTER_HOME="$(mktemp -d)" uv run --env-file ../../../.env dg check defs   # .env 필요
 uv run pytest
 ```
@@ -141,9 +152,10 @@ uv run pytest
 | 칸 | 문서 | 언제 읽는가 |
 | --- | --- | --- |
 | 둘러보기 | [아키텍처 개요](docs/architectures/overview.md) | 서비스 위치, 데이터 흐름, 컴퓨트·스토리지 관계 |
+| 둘러보기 | [데이터셋 허브](docs/dataset_schema.md) | 데이터셋 축 결정, 데이터셋별 용도·상태·도달 계층 |
 | 따라 하기 | [환경 세팅](docs/setup.md) | 최초 설치, 기동·접속·회수, 자주 만나는 함정 |
 | 따라 하기 | [운영](docs/operations.md) | 환경변수 전파, 보존 정책, 운영 절차 |
-| 기여자·에이전트용 규칙 | [코딩 컨벤션](docs/conventions/README.md) | Python·Dagster·dbt·Docker·Kubernetes·Terraform 규칙 |
+| 기여자·에이전트용 규칙 | [코딩 컨벤션](docs/conventions/README.md) | Python·Airflow·Dagster·dbt·Docker·Kubernetes·Terraform 규칙 |
 | 기여자·에이전트용 규칙 | [보안·거버넌스](docs/security.md) | 원천 데이터·비밀정보·DUA·공개 통제 |
 | 기여자·에이전트용 규칙 | [참고 문서](docs/references.md) | 설계와 규칙이 근거로 삼는 외부 1차 문서 |
 | 결정 기록 | [재설계](docs/redesign.md) | Kubernetes 단일 플랫폼 목표와 단계별 게이트 |

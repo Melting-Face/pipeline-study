@@ -18,8 +18,9 @@
 | --- | --- | --- |
 | 코딩 규칙 | `docs/conventions/<topic>.md` | `CLAUDE.md` 요약 · `docs/README.md` 목차 |
 | 코딩 철학(핵심 가치) | `docs/philosophy.md` | `CLAUDE.md` §코딩 철학 **번호까지 일치**시킨다(요약 목록이 원칙 표와 1:1) · `docs/references.md`(출처) |
-| 아키텍처·데이터 흐름 | `docs/architectures/overview.md` | `CLAUDE.md` · 관련 `conventions/*` 링크 |
-| 처리·배포 기술(개별) | `docs/architectures/<tech>.md`(trino·docker·spark·flink·k8s) | `docs/architectures/README.md` 목차 · `docs/references.md`(기술 출처) |
+| 아키텍처·데이터 흐름 | `docs/architectures/overview.md` | `CLAUDE.md` · 관련 `conventions/*` 링크 · 루트 `README.md` 흐름도 · `wiki/Home.md` 「스택」 · `docs/architectures/diagrams/*.json` |
+| 처리·배포 기술(개별) | `docs/architectures/<tech>.md`(airflow·dagster·trino·docker·spark·flink·k8s 등) | `docs/architectures/README.md` 목차 · `docs/references.md`(기술 출처) |
+| 기술 **역할 문장** | `docs/architectures/<tech>.md` 첫 줄 | 같은 문자열로 다섯 곳 — 목차 표 · `docs/README.md` · 루트 `README.md` 스택 표 · `overview.md` 구성 요소 표([architectures/README](architectures/README.md) §각 문서 형식) |
 | 프로젝트 구조 | `docs/conventions/dagster.md` | `CLAUDE.md` 구조 섹션 |
 | 운영·리소스 | `docs/operations.md` · `docs/resource-sizing.md` | `CLAUDE.md` · `compose.yml` 주석 |
 | 관측·모니터링 | `docs/conventions/monitoring.md` | `docs/architectures/monitoring.md`(실태) · `CLAUDE.md` · `docs/README.md` |

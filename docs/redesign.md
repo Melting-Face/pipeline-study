@@ -101,7 +101,7 @@ lineage(스트림): **Iceberg bronze(changelog 스트리밍 읽기) → Flink(�
 | bronze 적재(일반) | Dagster IO매니저(`pa.Table`) 유지 | 소형 테이블 | 현행 경로 유지(YAGNI) |
 | **silver/gold 변환** | **dbt-trino** — 개정, 구 판정은 "dbt-spark" | `sofa`·`sepsis3`·`suspicion_of_infection` 등 22모델 | dbt 자산·스키마테스트 보존. 방언은 dispatch 매크로(`macros/cross_engine.sql`)가 흡수한다 — 컴파일 통과는 **같은 값**의 보증이 아니다 |
 | **실시간 스트리밍** | **Flink** `FlinkDeployment` | Iceberg **bronze changelog** → **실시간 SOFA/Sepsis-3 조기경보** | Flink의 존재이유. Iceberg 소스·싱크, 체크포인트는 SeaweedFS |
-| Iceberg 유지보수 | **Trino** `ALTER TABLE … EXECUTE` — 개정, 구 판정은 "Spark 프로시저" | maintenance job | Spark Connect 철거로 Trino로 되돌림. 엔진 선택은 op config(Spark·Flink 후속) |
+| Iceberg 유지보수 | **Trino** `ALTER TABLE … EXECUTE` — 개정, 구 판정은 "Spark 프로시저" | maintenance job | Spark Connect 철거로 Trino로 되돌림. 엔진은 **Trino 하나로 확정**(Spark·Flink 경로는 진행하지 않는다) |
 | ad-hoc 조회 | **Trino** — 개정, 구 판정은 "Spark SQL" | 검증·탐색 | 노트북이 Trino 클라이언트로 붙는다 |
 
 ### 급소 ② — Trino+Spark 동시 쓰기용 카탈로그
@@ -182,7 +182,7 @@ dbt는 dbt-spark로 이관한다」였다(위 §2·「그 외 결정」 표의 �
 | 관점 | 평가 | 메모 |
 | --- | --- | --- |
 | 정확성/학습가치 | ★★★★★ | Spark/Flink 2개 K8s Operator(선언형 CRD)·배치+스트림 시연 = 강한 포트폴리오 신호 |
-| 리스크 | ★★★☆☆ | Dagster↔Operator canonical 예제 부재(커스텀 글루) + **dbt-trino→dbt-spark SQL 방언 교정** 필요(Phase 0·1로 방어) |
+| 리스크 | ★★★☆☆ | Dagster↔Operator canonical 예제 부재(커스텀 글루) + **dbt-trino→dbt-spark SQL 방언 교정** 필요(Phase 0·1로 방어 — 이후 dbt-spark 이관 자체가 번복돼 dbt는 Trino에 남았다) |
 | 비용 | ★★★☆☆ | 로컬이라 클라우드 비용 0, 단 **단일 PC RAM 압박**이 급소다. 동시 기동으로 수용하되 회수 규율을 지킨다 |
 | 효율(개발 루프) | ★★☆☆☆ | in-process 대비 느려짐(이미지 빌드→레지스트리 push→CRD 제출). **의도된 학습 트레이드오프**로 수용 |
 
