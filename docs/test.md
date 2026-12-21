@@ -2,9 +2,9 @@
 
 이 문서는 pipeline-study 파이프라인의 **테스트 전략·규칙의 단일 출처**다.
 계층별로 *무엇을 · 어디서 · 어떻게* 테스트하는지 정하고, 각 계층의 세부 규약은
-[`conventions/dbt.md`](conventions/dbt.md)·[`conventions/python.md`](conventions/python.md)·[`conventions/dagster.md`](conventions/dagster.md)와 교차링크한다.
+[`conventions/dbt.md`](conventions/dbt.md)·[`conventions/python.md`](conventions/python.md)·[`conventions/airflow.md`](conventions/airflow.md)와 교차링크한다.
 
-버전 컨텍스트: `dagster==1.12.12` · `pytest`(dev 의존성) · **`dbt-trino>=1.8,<2.0`(유일한 어댑터)**
+버전 컨텍스트: `pytest` · **`dbt-trino>=1.8,<2.0`(유일한 어댑터)**
 — dbt-core 1.8+ = 단위 테스트 지원 계열. dbt 기본 타깃은 **`dev`**(k8s Trino)다
 ([conventions/dbt.md](conventions/dbt.md)). dbt-spark는 Spark Connect 철거와 함께 제거했다.
 
@@ -16,9 +16,9 @@
 | 순위 | 계층 | 우선도 | 이유 (효율·비용·리스크·정확성) |
 | --- | --- | --- | --- |
 | 1 | **dbt 스키마 테스트** | ★★★★★ | 선언 한 줄로 데이터 무결성 회귀를 즉시 포착. 비용 최저, 규약·패키지 이미 존재 |
-| 2 | **통합·스모크**(`dg check`·`dbt build`) | ★★★★★ | 정의 로드·빌드 깨짐을 배포 전 잡는 안전망. **CI 게이트가 아니다**(Airflow 전환 전 CI에서 뺐다) — 로컬·수동 실행 |
+| 2 | **통합·스모크**(DAG import·`dbt build`) | ★★★★★ | 정의 로드·빌드 깨짐을 배포 전 잡는 안전망. DAG import는 PR CI(paths 필터), `dbt build`는 로컬·수동 |
 | 3 | **dbt 단위 테스트** | ★★★★☆ | SOFA·Sepsis-3 등 복잡 SQL 분기 로직의 정확성 검증. 목킹 셋업 비용 있음 |
-| 4 | **Dagster 에셋 pytest** | ★★★☆☆ | 적재 헬퍼·자산 로직 검증. 외부 리소스(S3·dbt) mock 필요로 비용 중간 |
+| 4 | **Airflow `lakehouse` pytest** | ★★★☆☆ | 파서·적재 로직 검증. Airflow 비의존 순수 패키지라 mock이 적다 |
 | 5 | **dbt singular 테스트** | ★★☆☆☆ | 스키마 테스트로 표현 못 하는 교차 테이블 불변식만 선별 사용 |
 | 6 | **분석 재현성** | ★★☆☆☆ | 파이프라인이 아니라 **결론**을 방어한다. 실인프라가 필요해 비싸고 느리지만, 다른 어떤 계층도 "이 수치가 재현되는가"를 묻지 않는다 |
 
@@ -125,38 +125,20 @@ unit_tests:
 - 예: `sepsis3.suspected_infection_time`이 항상 `sofa` 관측 구간 안에 드는지 등 조인 기반 규칙.
 - 남용하지 않는다 — 단일 컬럼 규칙은 1번(스키마 테스트)으로 충분하다.
 
-## 4. Dagster 에셋 pytest — ★★★☆☆
+## 4. Airflow `lakehouse` pytest — ★★★☆☆
 
-> 상세는 [`conventions/python.md#테스트`](conventions/python.md#테스트). 테스트는 `src/tests/` 하위, `pytest`로 작성한다.
+> 상세는 [`conventions/python.md#테스트`](conventions/python.md#테스트)·[`conventions/airflow.md`](conventions/airflow.md).
+> 테스트는 `images/airflow/tests/lib/` 하위, `pytest`로 작성한다.
 
-- **적재 헬퍼**(`common/helper.py`의 `read_csv_gz_table`·`load_heavy_csv_gz_to_iceberg`)의 **순수 변환 로직**을
-  작은 인메모리 표본으로 검증한다(파싱·스키마·행 수).
-- **`@asset` 함수**는 `materialize`로 검증하되 **외부 리소스(S3·dbt·Trino)는 mock/stub**으로 주입한다
-  (실제 SeaweedFS·Trino에 붙지 않는다 — 단위 테스트는 격리·재현이 원칙).
-- Dagster 정의 무결성(자산키·의존성·리소스 매핑)은 4번보다 5번 스모크(`dg check`)로 싸게 잡는다.
+- **순수 로직**(`images/airflow/dags/lakehouse/`의 파서·Arrow 변환·무변경 판정)을 작은 인메모리 표본으로 검증한다
+  (파싱·스키마·행 수). 패키지가 Airflow를 import하지 않으므로 DAG 없이 돈다.
+- **외부 접속(S3·Iceberg·HTTP)은 stub**으로 주입한다 — 실제 SeaweedFS·Trino에 붙지 않는다(격리·재현).
+- **이미 적재된 테이블의 모양**은 `test_parity.py`가 스키마 리터럴로 고정한다(바꾸면 실패).
+- DAG 모양(태스크·의존·Asset outlet·timetable)은 4번이 아니라 5번 DAG import 테스트가 본다.
 
-```python
-# src/tests/test_assets.py — 리소스 mock + materialize 예 (권장 패턴)
-from unittest.mock import MagicMock
-
-import pyarrow as pa
-from dagster import materialize
-
-from dagster_project.defs.eicu.assets import patient
-
-
-def test_patient_loads_table() -> None:
-    s3 = MagicMock()  # S3Resource stub — 실제 SeaweedFS 미접속
-    # helper가 읽을 표본을 반환하도록 구성...
-    result = materialize([patient], resources={"s3": s3, "io_manager_eicu": MagicMock()})
-    assert result.success
-```
-
-> 자산 정의 모듈은 `from __future__ import annotations` 금지 규칙([dagster.md](conventions/dagster.md#자산-모듈에서는-from-__future__-import-annotations-금지))이 테스트 임포트에도 그대로 적용된다.
-
-> **원천 획득**(`test_physionet_fetch.py`)은 판정 로직을 순수 함수로 떼어 외부 접속 없이 센다 —
-> 멱등 판정 7갈래·gzip 본문 가드·traversal·해시 리더·마스킹. 스킵 테스트에는 **업로드가 불리지
-> 않았음**을 함께 단언한다(음성 대조). 축별 근거는 그 파일 독스트링, 실제 다운로드는 §5-4.
+> 실행은 `bash images/airflow/tests/lib.test.sh` 하나다(이미지 `requirements.txt` 판으로 독립 venv).
+> 수집 0건은 pytest가 rc 5로 끝내 그대로 실패다. 철거된 Dagster 에셋 pytest(`src/tests/`)의 마지막 판본은
+> [커밋 `ea3aee9`](https://github.com/Melting-Face/pipeline-study/tree/ea3aee9/dagster/dockerfile.d/src/tests).
 
 ## 5. 통합·스모크 — ★★★★★
 
@@ -164,10 +146,9 @@ def test_patient_loads_table() -> None:
 
 | 명령 | 검증 내용 |
 | --- | --- |
-| `dg check` | Dagster 정의(자산·리소스·잡·스케줄) 로드·타입 정합성 |
 | `dbt build --target dev` | dbt 모델 컴파일 + run + 스키마/단위/singular 테스트 일괄 실행 |
 | `ruff check` · `sqlfluff lint` | 정적 검사 — **pre-commit 훅으로 자동 실행**(`.pre-commit-config.yaml`) |
-| `mypy` | 타입 정합성 — **훅 미포함, 수동 실행**(의존성 환경 필요) |
+| `mypy` | 타입 정합성 — **게이트 없음, 수동 실행**(대상이던 Dagster 코드와 CI `defs` 잡은 #337로 철거) |
 | `bash images/airflow/tests/dag-import.test.sh` | Airflow DAG import(DagBag 파싱) — PR CI(`airflow-image.yml`, paths 필터) + 로컬 수동([`conventions/docker.md`](conventions/docker.md)) |
 | `bash images/airflow/tests/lib.test.sh` | Airflow `lakehouse` 단위 테스트(이미지 `requirements.txt` 판으로 독립 venv, 실인프라 미접속) — **PR CI 필수 체크**(`ci.yml` lint, paths 필터 없음) + 로컬 |
 
@@ -176,7 +157,8 @@ def test_patient_loads_table() -> None:
 > 지금 `sqlfluff`는 들어갔고 **`mypy`는 여전히 수동**이다 — 목록에 있다는 것과 실행된다는 것은 다르다.
 
 > `dbt build`는 `run`+`test`를 합쳐 실행하므로 **1~3번 dbt 테스트가 이 명령에 자동 포함**된다.
-> Dagster 경유 실행 시엔 `dbt.cli(["build"])`가 `dbt_assets`에서 동일하게 테스트를 태운다([dagster.md](conventions/dagster.md#dbt-통합-pythonic-dbt_assets)).
+> Airflow Cosmos `DbtTaskGroup`도 모델별 run 뒤에 그 모델의 테스트를 태운다 — Cosmos 기본
+> `TestBehavior.AFTER_EACH`이고 DAG에서 바꾸지 않았다([conventions/airflow.md](conventions/airflow.md)).
 
 ### 5-1 ~ 5-5. 수동 관문 — 본문은 [test/manual-gates.md](test/manual-gates.md)
 
@@ -187,9 +169,9 @@ def test_patient_loads_table() -> None:
 | 절 | 관문 | 무엇을 하기 직전에 통과시키나 |
 | --- | --- | --- |
 | §5-1 | 🗑 철거 — Spark Connect 어댑터 스모크 | (대상 소멸) |
-| §5-2 | — (관문 아님) | `iceberg_maintenance_job`이 구조적으로 못 하는 것 |
+| §5-2 | — (관문 아님) | Iceberg 유지보수(철거된 `iceberg_maintenance_job`)가 구조적으로 못 하는 것 |
 | §5-3 | ⏸ 중단 — Iceberg changelog 판독 + 소스 적격성 진단 | (미션 C 이후 재수립) |
-| §5-4 | PhysioNet 접근 판정 | 수집 자산을 처음 켜기 직전 |
+| §5-4 | PhysioNet 접근 판정 | PhysioNet 원천을 처음 받기 직전(수집 자산은 #337로 철거, 현행은 수동 업로드) |
 | §5-5 | S3 호환 스토리지 합격 스위트 | 스토어 교체를 판단하기 직전 |
 
 요지만: 넷 다 **상시 CI 게이트가 아니고**, 각자 *무엇을 보증하지 않는지*를 본문에 달고 있다.
@@ -278,7 +260,7 @@ python3 scripts/tests/run_guard_tests.py
 | --- | --- | --- |
 | dbt 스키마/단위 테스트 | 모델과 같은 `models/<dataset>/**/schema.yml`(또는 `_<dataset>__models.yml`) | dbt 표준 키(`data_tests:`·`unit_tests:`) |
 | dbt singular 테스트 | `dbt_pipelines/tests/*.sql` | 검증 대상이 드러나게 (`assert_<불변식>.sql`) |
-| Dagster pytest | `dagster/dockerfile.d/src/tests/` | `test_*.py` · 함수 `test_*` |
+| Airflow `lakehouse` pytest | `images/airflow/tests/lib/` | `test_*.py` · 함수 `test_*` |
 | 가드 단위 테스트 | `scripts/tests/` (러너 `run_guard_tests.py`) | `test_*.py` — 러너의 글롭 패턴이 이 이름을 전제한다 |
 
 - 테스트 코드는 ruff `per-file-ignores`로 `ANN`·`D`·`S101`(assert)·`ARG` 면제
@@ -291,11 +273,8 @@ python3 scripts/tests/run_guard_tests.py
 dbt build --target dev      # run + test
 dbt test                    # 테스트만
 
-# Dagster 에셋 pytest — src/ 에서
-pytest                      # tests/ 하위 수집
-
-# 정의 스모크 (정적 로드 검증)
-dg check
+# DAG 정의 스모크 (DagBag 파싱 — 이미지 빌드 포함)
+bash images/airflow/tests/dag-import.test.sh
 
 # 정적 검사 (pre-commit이 커밋 시 자동 실행 — repo 루트에서)
 ruff check . && sqlfluff lint dagster/dockerfile.d/src/dbt_pipelines/
@@ -306,11 +285,8 @@ bash images/airflow/tests/lib.test.sh
 # 가드 단위 테스트 (§7) — 훅 `guard-tests`가 부르는 것과 같은 명령
 python3 scripts/tests/run_guard_tests.py
 
-# 타입 정합성 (훅에 없다 — 수동)
-uv run --project dagster/dockerfile.d/src --with mypy mypy dagster/dockerfile.d/src/src
-
 # 수동 관문 (실인프라 필요 — 상시 CI 아님. 규약은 test/manual-gates.md)
-uv run scripts/physionet_access_probe.py       # §5-4 수집 자산을 처음 켜기 직전
+uv run scripts/physionet_access_probe.py       # §5-4 PhysioNet 원천을 처음 받기 직전
 uv run scripts/storage_conformance_probe.py    # §5-5 스토어 교체 판단 직전
 ```
 
@@ -339,9 +315,9 @@ uv run scripts/storage_conformance_probe.py    # §5-5 스토어 교체 판단 �
 ## PDCA
 
 - **Plan**: 계층을 우선순위(★)대로 채운다 — 1) 핵심 grain에 스키마 테스트
-  → 2) CI에 `dg check`+`dbt build` 게이트 → 3) SOFA·Sepsis-3 단위 테스트.
+  → 2) CI에 DAG import·`lib.test.sh` 게이트(현행) → 3) SOFA·Sepsis-3 단위 테스트.
 - **Do**: `schema.yml`에 `data_tests` 추가부터(비용 최저·효과 최대), 이후 상위 계층으로.
-- **Check**: `dbt build --target dev`·`pytest`·`dg check`가 로컬·CI에서 녹색인지.
+- **Check**: `dbt build --target dev`·`lib.test.sh`·`dag-import.test.sh`가 로컬·CI에서 녹색인지.
 - **Act**: 회귀가 난 지점에 테스트를 **추가**해 재발을 막는다(테스트는 버그 재현부터).
 
 ## 참고
@@ -350,5 +326,4 @@ uv run scripts/storage_conformance_probe.py    # §5-5 스토어 교체 판단 �
 - dbt 단위 테스트(Unit tests): https://docs.getdbt.com/docs/build/unit-tests
 - dbt_utils: https://github.com/dbt-labs/dbt-utils
 - dbt_expectations: https://github.com/metaplane/dbt-expectations
-- Dagster 자산 테스트(Testing assets): https://docs.dagster.io/guides/test/unit-testing-assets-and-ops
 - pytest: https://docs.pytest.org/

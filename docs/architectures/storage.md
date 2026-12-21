@@ -84,7 +84,7 @@ S3 호환 오브젝트 스토리지 — 클러스터 밖 컨테이너(Terraform 
 
 | 축 | 상태 | 근거 |
 | --- | --- | --- |
-| 슬롯 자체 | **✅ 채택** | 실데이터가 들어 있고 Spark·Flink·Dagster·dbt가 전부 여기를 본다 |
+| 슬롯 자체 | **✅ 채택** | 실데이터가 들어 있고 Spark·Flink·Airflow·Trino(dbt)가 전부 여기를 본다 |
 | 현행 구현 SeaweedFS | **✅ 채택 · 조건부** | 우회 설정을 전역에 깔아야 정상 동작한다. 아래 §동기 |
 | 교체 후보 | **미판정** | 판정 수단이 실측뿐인데 후보에 겨눈 적이 없다 |
 
@@ -103,8 +103,8 @@ S3 호환 오브젝트 스토리지 — 클러스터 밖 컨테이너(Terraform 
 
 - **쓰기는 성공 응답을 받는다.** 깨진 사실은 그 객체를 처음 읽는 **다른 프로세스**에서 난다.
 - **그래서 저장소가 우회를 전역에 깔았다** — `AWS_REQUEST_CHECKSUM_CALCULATION`과
-  짝 변수를 `when_required`로 못 박아 compose·`.env`·Dagster 상수·K8s 매니페스트 다수에
-  넣었다. 적용 대상 전수는 [../conventions/k8s/checksum.md](../conventions/k8s/checksum.md) §4다.
+  짝 변수를 `when_required`로 못 박아 `.env`·노트북·K8s 매니페스트·차트 values 다수에
+  넣었다(compose·Dagster 상수는 #337로 철거). 적용 대상 전수는 [../conventions/k8s/checksum.md](../conventions/k8s/checksum.md) §4다.
 - **한 곳만 빠져도 그 경로에서 조용히 샌다.** driver에만 주고 executor에 안 주면
   새는 식이고, 증상은 기동 실패가 아니라 **쓴 객체의 손상**이다.
 - **"고쳤다"로 닫히지 않는다.** SDK를 올리면 기본값이 되살아나고, SDK v2를 쓰는 경로가

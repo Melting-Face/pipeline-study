@@ -21,15 +21,15 @@
 | 아키텍처·데이터 흐름 | `docs/architectures/overview.md` | `CLAUDE.md` · 관련 `conventions/*` 링크 · 루트 `README.md` 흐름도 · `wiki/Home.md` 「스택」 · `docs/architectures/diagrams/*.json` |
 | 처리·배포 기술(개별) | `docs/architectures/<tech>.md`(airflow·dagster·trino·docker·spark·flink·k8s 등) | `docs/architectures/README.md` 목차 · `docs/references.md`(기술 출처) |
 | 기술 **역할 문장** | `docs/architectures/<tech>.md` 첫 줄 | 같은 문자열로 다섯 곳 — 목차 표 · `docs/README.md` · 루트 `README.md` 스택 표 · `overview.md` 구성 요소 표([architectures/README](architectures/README.md) §각 문서 형식) |
-| 프로젝트 구조 | `docs/conventions/dagster.md` | `CLAUDE.md` 구조 섹션 |
-| 운영·리소스 | `docs/operations.md` · `docs/resource-sizing.md` | `CLAUDE.md` · `compose.yml` 주석 |
+| 프로젝트 구조 | `docs/conventions/airflow.md`(`dagster.md`는 철거 기록 — #337) | `CLAUDE.md` 구조 섹션 · `AGENTS.md` |
+| 운영·리소스 | `docs/operations.md` · `docs/resource-sizing.md` | `CLAUDE.md` · 차트 values 주석(`gitops/**/values.yaml`) |
 | 관측·모니터링 | `docs/conventions/monitoring.md` | `docs/architectures/monitoring.md`(실태) · `CLAUDE.md` · `docs/README.md` |
 | 리스크 분류·등급·대응 | `docs/risk.md` | `CLAUDE.md` · `AGENTS.md` · `docs/README.md` · `docs/references.md` · `docs/operations.md`(§7의 복구 수단).<br/>**개별 항목은 이 체인 밖** — 아래 「열린 작업」·「진행 상태」 행. |
 | 데이터 품질 규칙 | `docs/conventions/data-quality.md` | `CLAUDE.md` · `docs/README.md` · `docs/conventions/README.md` · `docs/test.md`(계층 링크) · `docs/risk.md` §1 축① |
 | 보안·거버넌스 **정책** | `docs/security.md` | `CLAUDE.md` 운영 섹션 · `docs/references.md`(규제 출처) · `.claude/agents/security.md`(점검 항목) · `docs/README.md` 목차 |
 | 보안 **현행 실태**(비공개) | `$OBSIDIAN_VAULT/security/posture.md` | `docs/security.md`(정책 — **한 벌로 갱신**: 한쪽만 고치면 정책이 실태를 앞질러 "다 됐다"로 읽힌다) |
 | 환경 세팅 **절차** | `docs/setup.md` | 루트 `README.md`(빠른 시작만) · `docs/architectures/overview.md`(순서 요약) |
-| 환경변수 추가 | `.env.example` | `compose.yml`(앵커) → 코드(`EnvVar`) → `docs/operations.md` 전파 체인 |
+| 환경변수 추가 | `.env.example` | `scripts/k8s-secrets.sh`(Secret) → 차트 values(파드 env·Connection) → 코드 → `docs/operations.md` 전파 체인 |
 | **열린 작업**(공개 가능) | **GitHub Issues** — 규약은 [`conventions/issue.md`](conventions/issue.md) | 라벨은 `area:*` 1개와 `prio:*` 1개를 **둘 다** 붙인다.<br/>등록 전에 §실무 규칙 7 **축 3(위협)** 으로 공개 가능 판정을 먼저 한다. |
 | **진행 상태·미해결**(비공개) | `$OBSIDIAN_VAULT/status/`(`backlog.md`·`observations.md`·`_index.md`) | **볼트에 먼저 쓰고 `docs/`에서 지운다** — 반대 순서는 손실이 비가역이다. |
 | 데이터셋 축·상태·스키마 | `docs/dataset_schema.md`(허브) + `docs/dataset_schema/*.md` | 해당 `models/<dataset>/source.yml` · `schema.yml` · `docs/security/datasets.md`(판정 행 — **적재 전**) · 허브의 상태 표·색인 |

@@ -186,6 +186,16 @@ https://github.com/Melting-Face/pipeline-study/blob/main/<경로>
 절대 URL은 `doc_lint --links`가 대상 실재를 보지 않는다. 대체 검사로 본문에서 `<경로>`를 뽑아
 `ls`로 실재를 확인한다(없는 경로는 `ls`가 에러를 낸다).
 
+**삭제된 파일은 삭제 직전 커밋의 SHA 퍼머링크로 건다.** `main`에서 지운 파일을 `blob/main/`으로 가리키면
+링크가 404가 된다. 이력으로 남길 링크라면 대상을 되살리지 말고 링크를 커밋에 고정한다.
+
+```text
+https://github.com/Melting-Face/pipeline-study/blob/<sha>/<경로>
+```
+
+실재 확인은 `ls` 대신 `git cat-file -e <sha>:<경로>`로 한다(없으면 종료코드가 0이 아니다).
+예: Dagster 철거(#337) 때 지운 파일은 커밋 `ea3aee9`로 고정했다.
+
 ### 게이트는 커밋 시점으로 앞당긴다
 
 위키는 `main` push 시 GitHub Actions가 **자동 미러**하므로 §5의 "사람이 업로드" 단계가

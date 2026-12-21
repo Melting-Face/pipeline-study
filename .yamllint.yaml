@@ -12,7 +12,7 @@ rules:
         check-keys: false
     comments:
         min-spaces-from-content: 1
-    # 기존 YAML(compose.yml 등)이 2칸이라 강제 4칸 대신 '일관성'만 검사
+    # 기존 YAML(차트 values·워크플로 등)이 2칸이라 강제 4칸 대신 '일관성'만 검사
     indentation:
         spaces: consistent
         indent-sequences: true

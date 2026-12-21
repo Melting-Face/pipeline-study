@@ -7,7 +7,7 @@
 ## 작성 기준
 
 - `AGENTS.md`의 **공통 프로젝트 규칙은 `CLAUDE.md`를 기준 자료로 작성**한다.
-- `CLAUDE.md`의 프로젝트 목적·문서화·코딩 철학·Python·Dagster·dbt·분석·테스트·
+- `CLAUDE.md`의 프로젝트 목적·문서화·코딩 철학·Python·Airflow·dbt·분석·테스트·
   타임존·운영 규칙을 Codex가 실행하기 좋은 길이로 요약하고 상세 정본을 링크한다.
 - `CLAUDE.md`에 공통 규칙이 추가되거나 바뀌면 `AGENTS.md`의 해당 요약도 갱신한다.
 - `tools`, `disallowedTools`, `permissions`, `hooks`, `model`, auto/plan mode처럼
@@ -73,20 +73,17 @@
 
 ## 구현 핵심 규칙
 
-- Dagster 에셋은 함수와 데코레이터로 명시적으로 정의한다. 불필요한 클래스·팩토리
-  동적 생성을 피한다.
-- 공통 로직은 `dagster_project/common/`, 정의는 `dagster_project/defs/`에 둔다
-  (실경로 접두 `dagster/dockerfile.d/src/src/`).
-- 일반 파일은 `pa.Table` + Iceberg IO manager, 대용량 파일은 스트리밍 청크 append
-  경로를 사용한다.
-- dbt 적재분은 `source()`와 `meta.dagster.asset_key`로 lineage를 연결한다.
-- `@dbt_assets`는 `select="fqn:<dataset>"`을 사용한다.
-- 저장은 UTC, 표시와 스케줄은 `Asia/Seoul`을 사용한다.
+- 적재는 Airflow만 한다 — Dagster는 철거됐다(#337). bronze 테이블 1개 = Asset 1개 = DAG 1개.
+- 적재 로직은 `images/airflow/dags/lakehouse/`(Airflow 비의존 순수 패키지), DAG 모듈은 배선만 둔다.
+  dbt 프로젝트는 `dagster/dockerfile.d/src/dbt_pipelines/`다(디렉터리 이름은 이력).
+- raw 스냅샷 원천은 「raw 착지 → bronze 적재」 2태스크, 사이드카 쓰기 순서는 데이터 → 사이드카다.
+- dbt 적재분은 `source()`로 참조하고 「적재 소유자: Airflow DAG」 주석을 단다.
+- Cosmos `fqn:`은 완전 일치다 — 디렉터리 단위 선택은 `path:models/<dataset>`를 쓴다.
+- 저장은 UTC, 표시는 `Asia/Seoul`이고 스케줄 타임존을 명시한다(timetable `timezone=` 또는 tz-aware `start_date`).
 - 비밀값은 환경변수 참조로만 주입하고 코드·문서·응답에 값을 노출하지 않는다.
 - 같은 로직의 추출은 세 번째 반복부터 검토한다(Rule of Three).
-- 상세 규칙은 `docs/conventions/dagster.md`, `dbt.md`, `python.md`,
-  `timezone.md`, `docker.md`, `k8s.md`, `terraform.md`, `airflow.md`(Dagster→Airflow 이관)를 따른다.
-- **새 데이터셋은 Airflow 전용**(Dagster·패리티 테스트 없음).
+- 상세 규칙은 `docs/conventions/airflow.md`, `dbt.md`, `python.md`,
+  `timezone.md`, `docker.md`, `k8s.md`, `terraform.md`를 따른다(`dagster.md`는 철거 기록).
 
 ## 데이터 분석과 거버넌스
 
@@ -109,9 +106,9 @@
 명시하며 통과했다고 표현하지 않는다.
 
 1. dbt 스키마 테스트
-2. `dg check`·`dbt parse`·필요한 스모크 테스트
+2. `dag-import.test.sh`·`dbt parse`·필요한 스모크 테스트
 3. dbt 단위 테스트
-4. Dagster pytest
+4. `lakehouse` 단위 테스트(`images/airflow/tests/lib.test.sh`)
 5. dbt singular test
 6. 분석 재현성 검사
 
@@ -138,8 +135,8 @@ Python 변경은 `ruff check`, SQL 변경은 `sqlfluff lint`, Terraform 변경�
 | 워커 | 책임 | 쓰기 정책 |
 | --- | --- | --- |
 | `analyst` | EDA·분석 리포트·gold 승격 제안·명세 기반 추출 | `notebooks/**`, `docs/analyses/**`, 추출 경로 |
-| `data-engineer` | Dagster·dbt·적재 구현 | workspace write |
-| `devops-engineer` | Docker·Compose·Kubernetes·Terraform 구현 | workspace write |
+| `data-engineer` | Airflow 적재 로직·DAG·dbt 구현 | workspace write |
+| `devops-engineer` | Docker·Kubernetes·Terraform 구현 | workspace write |
 | `reviewer` | 데이터 값·테스트 체계·인프라·보안 점검(체크리스트 A~E) | read-only |
 | `researcher` | 외부 1차 출처 조사 | read-only |
 

@@ -35,7 +35,7 @@ select = [
 ]
 # docstring 미요구, 동적 Any 허용, 포매터 충돌(COM812/819) 제외, 예외 메시지 인라인 허용
 ignore = ["D100", "D104", "ANN401", "COM812", "COM819", "TRY003"]
-# TC(flake8-type-checking)는 Dagster 런타임 타입 introspection과 충돌해 보류
+# flake8-type-checking(TC)은 보류한다(Dagster 런타임 타입 introspection과 충돌하던 시절의 결정, 재검토 전)
 
 [tool.ruff.lint.pydocstyle]
 convention = "google"
@@ -79,14 +79,15 @@ indent-style = "space"
 | `T20` | flake8-print — **실행 경로에서** print 금지 |
 
 > **충돌·제외**: `COM812`/`COM819`(포매터가 트레일링 콤마 처리)는 ignore.
-> `TC`(type-checking)는 Dagster 충돌로 켜지 않는다. `PD901`(df 네이밍)은 ruff 0.13에서 제거됨.
+> `TC`(type-checking)는 켜지 않는다(철거된 Dagster와 충돌하던 시절의 결정 — 재검토 전).
+> `PD901`(df 네이밍)은 ruff 0.13에서 제거됨.
 > `TRY003`(예외 메시지를 클래스 밖에 작성)은 ignore — 파이프라인 디버깅 메시지 가독성 우선.
 
 > 🔴 **`T20`의 면제 범위가 곧 "실행 경로"의 정의다.** `scripts/**`는 hook 가드가 결정 사유를
 > **stdout으로 내보내고 하네스가 그것을 읽으므로** print가 인터페이스이고, 로거로 바꾸면 기능이 깨진다.
 > `k8s/spark/poc_ingest.py`는 Spark 드라이버로 제출돼 컨테이너 안에서 단독 실행되므로 `context.log`가 없다.
 > 면제 근거는 "귀찮아서"가 아니라 **"그 파일에서는 stdout이 출력 계약이라서"** 이고,
-> 그 조건이 아닌 곳(`defs/`·`common/`)에는 적용하지 않는다.
+> 그 조건이 아닌 곳(`images/airflow/dags/`의 라이브러리·DAG 코드)에는 적용하지 않는다.
 >
 > **도입 비용**: 확장 룰 8종을 켜자 위반 대부분이 `T201`(위 3개 경로)이라
 > **면제로 흡수됐고**, 실제 코드 수정은 `G004`·`TRY300` 소수에 그쳤다.
@@ -155,7 +156,7 @@ TABLES = [
 - 식별자(변수·함수·클래스)는 **영어**, `snake_case`(함수·변수) / `PascalCase`(클래스).
 - 변수·함수명은 **약어 사용을 지양**하고 의미가 드러나는 **전체 단어**를 쓴다.
   - 예: `message`(O) / `msg`(X), `config`(O) / `cfg`(X), `index`(O) / `idx`(X)
-  - 단, 널리 통용되는 import 별칭·표준 약어는 허용: `dg`(dagster)·`pa`(pyarrow)·`pd`·`np`·`df`·`id`·`uri` 등.
+  - 단, 널리 통용되는 import 별칭·표준 약어는 허용: `pa`(pyarrow)·`pd`·`np`·`df`·`id`·`uri` 등.
 
 ## `_` 로 시작하는 이름은 중첩 함수에만
 
@@ -191,7 +192,7 @@ def build_csv(rows: list[dict]) -> str: ...   # 둘 다 _format_row 사용
 ## 스크립트 스타일 (`scripts/`) — 절차형
 
 `scripts/`의 **실행형 유틸리티**(1회성·운영 스크립트)는 **절차형**으로 쓴다.
-라이브러리·에셋 코드(`common/`·`defs/`)와는 규칙이 다르다.
+라이브러리 코드(`images/airflow/dags/lakehouse/`)·DAG와는 규칙이 다르다.
 
 - **호이스팅은 적용**: import·상수·(단일) 함수 정의는 **상단**에, 실행 진입은 **하단**
   (`if __name__ == "__main__": main()`)에 둔다. 위에서 선언 → 아래에서 실행 순서가 드러난다.
@@ -202,8 +203,8 @@ def build_csv(rows: list[dict]) -> str: ...   # 둘 다 _format_row 사용
   실행하는 절차**라, **실행 순서 = 읽는 순서**일 때 가장 명확하다. 조각난 헬퍼로 점프를 늘리면
   오히려 추적성이 떨어진다. (철학 [philosophy.md](../philosophy.md) 3·6 — 가독성·추적 용이성)
 - **경계(Rule of Three는 유효)**: 동일 로직이 **3회 이상** 반복되면 그때 함수로 추출한다.
-  라이브러리·에셋 코드에는 이 절차형 규칙을 적용하지 않는다 — 거기선 **관심사 분리·명시적 함수**를
-  유지한다([dagster.md](dagster.md) "각 에셋 명시적 분리").
+  라이브러리·DAG 코드에는 이 절차형 규칙을 적용하지 않는다 — 거기선 **관심사 분리·명시적 함수**를
+  유지한다([airflow.md](airflow.md) — 로직은 `lakehouse/`, DAG는 배선).
 - **린트 면제**: 단일 `main()`은 순환 복잡도 상한과 부딪히므로 `scripts/**`는 **C901 면제**
   (루트 `pyproject.toml`의 `per-file-ignores`). 다른 룰(D·ANN 등)은 그대로 적용된다.
 - **의존성**: 외부 패키지를 쓰면 **PEP 723 인라인 메타데이터**로 선언하고 `uv run`으로 실행한다
@@ -327,16 +328,10 @@ def winsorize(values: list[float], limits: tuple[float, float]) -> list[float]:
     ...
 ```
 
-### Dagster 에셋
+### Airflow DAG·태스크
 
-에셋 함수의 docstring은 **Dagster UI의 description으로 노출**되므로, 에셋엔 요약 docstring을 권장한다.
-
-```python
-@asset(group_name="bronze")
-def raw_patients() -> None:
-    """MIMIC-IV hosp.patients 원본을 bronze Iceberg 테이블로 적재한다."""
-    ...
-```
+DAG 파일 머리에는 모듈 docstring으로 목적·트리거·동시성을 요약한다(예: `images/airflow/dags/nvd_kev.py`).
+철거된 Dagster 에셋은 docstring이 UI description으로 노출돼 요약 docstring을 권장했다.
 
 ## 타입 힌트
 
@@ -360,10 +355,12 @@ def load_config(path: Path, retries: int = 3) -> dict[str, str] | None:
 - `FA` — 필요 시 `from __future__ import annotations` 권장.
 - `RUF013` — 암묵적 Optional(`x: int = None`) 금지.
 - `UP` — `Optional`/`List` 등 구문법을 모던 문법으로 자동 수정.
-- `TC`(type-checking import 분리)는 **켜지 않는다** — Dagster 런타임 타입 introspection과 충돌한다.
+- `TC`(type-checking import 분리)는 **켜지 않는다** — 철거된 Dagster의 런타임 타입 introspection과
+  충돌하던 시절의 결정이다(재검토 전).
 - 테스트(`**/tests/**`)는 `ANN`·`D`·`S101`(assert)·`ARG`(미사용 인자) 면제(`per-file-ignores`).
 - `Q`(따옴표 스타일)는 포매터가 강제하는 double-quote와 동일 기본값이라 충돌 없이 명시적으로 둔다.
-- `ARG`(미사용 인자)는 Dagster 자산 함수의 `context` 등 실제 미사용 인자를 잡는다 — 필요 시 `_` 접두사로 의도 표시.
+- `ARG`(미사용 인자)는 Airflow 태스크의 `data_interval_start` 등 실제 미사용 인자를 잡는다 —
+  필요 시 `_` 접두사로 의도 표시.
 
 ## 타입 체커 (mypy)
 
@@ -373,7 +370,7 @@ ruff는 어노테이션의 **존재·스타일**만 본다. **타입 정합성**
 ```toml
 [tool.mypy]
 python_version = "3.10"          # 단일 MAJOR.MINOR만 가능 (범위 X)
-ignore_missing_imports = true    # dagster·dbt·pyiceberg 등 외부 스텁 부재 대응
+ignore_missing_imports = true    # dbt·pyiceberg 등 외부 스텁 부재 대응
 disallow_untyped_defs = true     # 함수에 타입 강제 (ruff ANN과 짝)
 no_implicit_optional = true
 # 전체 강화: strict = true
@@ -385,15 +382,11 @@ no_implicit_optional = true
 
 `mypy`는 `ruff`·`sqlfluff`와 달리 상위 디렉터리를 탐색하지 않고 **CWD의 설정만** 읽는다.
 설정이 repo 루트 `pyproject.toml`에 있으므로 **repo 루트에서 실행**한다.
-또한 mypy는 `dagster` 등 **실제 의존성이 설치된 환경**에서 돌려야 속성을 정확히 해석한다
-(격리 환경에서 돌리면 `Module "dagster" has no attribute ...` 오탐이 난다).
-deps는 src 프로젝트에서 끌어오되 CWD는 루트로 둔다:
+또한 mypy는 **실제 의존성이 설치된 환경**에서 돌려야 속성을 정확히 해석한다
+(격리 환경에서 돌리면 `Module "<pkg>" has no attribute ...` 오탐이 난다).
 
-```bash
-# repo 루트에서: 루트 [tool.mypy] 설정 + src 프로젝트 의존성으로 타입 체크
-uv run --project dagster/dockerfile.d/src --with mypy \
-    mypy dagster/dockerfile.d/src/src
-```
+> **현행 상태**: mypy를 돌리는 게이트는 없다. 유일한 대상이던 Dagster 코드와 CI `defs` 잡을 #337로 지웠다.
+> 단독 스크립트를 검사할 때는 repo 루트에서 `uv run --with mypy mypy scripts/<파일>.py`로 수동 실행한다.
 
 ## 예외 처리 (LBYL 우선)
 
@@ -410,31 +403,26 @@ data = path.read_text(encoding="utf-8")
 ## 파일 경로
 
 - 문자열 경로 조작 대신 [`pathlib.Path`](https://docs.python.org/3/library/pathlib.html)를 사용한다.
-  (현 코드도 `common/dbt.py`에서 `Path(__file__).parents[...]` 사용)
+  (현 코드도 `scripts/physionet_access_probe.py`에서 `Path(__file__).resolve().parent` 사용)
 
 ## 의존성 관리
 
 - 패키지 관리는 [`uv`](https://docs.astral.sh/uv/) 사용 (`uv sync`).
 - 의존성은 `pyproject.toml`의 `[project].dependencies`에 선언한다.
-- **버전 고정(pin)** 을 기본으로 한다. Dagster 관련 패키지는 **버전을 일치**시킨다.
-
-```toml
-# 예: dagster 코어/플러그인 버전 일치
-dagster        == 1.12.12
-dagster-dbt    == 0.28.12
-dagster-postgres == 0.28.12
-```
-
-- 개발용 의존성은 `[dependency-groups].dev`에 둔다 (`pytest` 등).
-- **위 두 규칙은 `dagster/dockerfile.d/src/pyproject.toml`(패키징 프로젝트) 기준**이다.
+- **버전 범위·고정을 명시**한다. 같은 생태계 패키지(코어·어댑터)는 버전을 함께 올린다
+  (예: Airflow 이미지 `dbt-core==1.10.23`·`dbt-trino==1.10.6`).
+- 개발용 의존성은 `[dependency-groups].dev`에 둔다 (린터 등).
+- **위 두 규칙은 `dagster/dockerfile.d/src/pyproject.toml`(호스트 dbt·노트북 환경, `package = false`) 기준**이다.
+  Airflow 이미지 의존성은 `images/airflow/requirements.txt`·`images/airflow/Dockerfile`이 정본이다.
   repo 루트 `pyproject.toml`은 **도구 설정 전용**이라 런타임 의존성을 두지 않는다.
 - **`scripts/`의 단독 스크립트**는 프로젝트 의존성 대신 **PEP 723 인라인 메타데이터**로 선언하고
   `uv run <script>.py`로 실행한다(uv가 격리 환경에 자동 설치). 위 [스크립트 스타일](#스크립트-스타일-scripts--절차형) 참고.
 
 ## 테스트
 
-- 테스트는 [`pytest`](https://docs.pytest.org/)로 작성하고 `tests/` 하위에 둔다.
-- 테스트 전략 전반(계층·우선순위·Dagster 에셋 테스트 패턴)은 [`../test.md`](../test.md) 참고.
+- 테스트는 [`pytest`](https://docs.pytest.org/)로 작성하고 `tests/` 하위에 둔다
+  (Airflow 순수 로직은 `images/airflow/tests/lib/`, 가드 스크립트는 `scripts/tests/`).
+- 테스트 전략 전반(계층·우선순위)은 [`../test.md`](../test.md) 참고.
 
 ## 참고
 

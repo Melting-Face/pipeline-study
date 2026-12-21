@@ -105,8 +105,9 @@ repos:
   # 문서 링크·앵커·볼트 참조 검사 (2026-08-24 신설).
   # 🔴 이 저장소 **최초의 「스크립트를 실행하는」 로컬 훅**이다. 아래 local 훅 2종은
   #    `language: fail`이라 경로 패턴에 걸리면 무조건 실패시킬 뿐 아무것도 실행하지 않는다.
-  # 🔴 `uv run`을 쓰지 않는다 — CI `lint` 잡에 **uv가 없다**(`setup-uv`는 `commit-msg`·
-  #    `defs` 잡에만 있다). `entry: uv run …`으로 걸면 **로컬만 통과하고 CI에서 죽는다**.
+  # 🔴 `uv run`을 쓰지 않는다 — CI `lint` 잡은 훅 실행 시점에 **uv가 없다**(`setup-uv`는
+  #    `pre-commit run` **뒤**의 `lib.test.sh` 단계와 `commit-msg` 잡에만 있다).
+  #    `entry: uv run …`으로 걸면 **로컬만 통과하고 CI에서 죽는다**.
   #    `doc_lint.py`는 PEP 723 `dependencies = []`라 격리 env가 살 것이 없으므로
   #    `language: system` + 호스트 `python3`을 쓴다. 대가: 호스트가 3.10 미만이면
   #    `SyntaxError`로 죽는다 — **조용한 통과가 아니라 fail-loud**라 받아들인다.
@@ -264,8 +265,8 @@ repos:
   #    **0건 실행과 skip을 통과로 읽는다.** 실측 대조 — 테스트 하나에 `skipTest`를 넣은 같은
   #    상태에서 `python3 -m unittest …`는 **exit 0**, 러너는 **exit 1**이었다.
   #    걸어놓고 skip되면 **지금과 같은 상태인데 초록으로 보인다**(더 나쁘다).
-  # 🔴 `uv run`을 쓰지 않는다 — CI `lint` 잡에 **uv가 없다**(`setup-uv`는 `commit-msg`·`defs`
-  #    잡에만 있다). 위 훅들과 같은 `language: system` + 호스트 `python3` 형태다.
+  # 🔴 `uv run`을 쓰지 않는다 — CI `lint` 잡은 훅 실행 시점에 **uv가 없다**(`setup-uv`는
+  #    `pre-commit run` 뒤 단계와 `commit-msg` 잡에만). 위 훅들과 같은 `language: system` + 호스트 `python3` 형태다.
   # ⚠️ **보증 범위**: `journal_guard`·`worktree_guard`·배선 대상 실재·Codex 중계 타임아웃.
   #    `research_gate_guard`는 **테스트 0건**이다 — 이 훅의 초록을
   #    「가드 전부가 검증됐다」로 읽지 마라.

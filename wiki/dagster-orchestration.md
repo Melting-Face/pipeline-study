@@ -38,7 +38,7 @@ Dagster는 클러스터가 아니라 **호스트**에서 돈다.
 
 유지보수 잡은 [`common/trino.py`](https://github.com/Melting-Face/pipeline-study/blob/ea3aee9/dagster/dockerfile.d/src/src/dagster_project/common/trino.py)의
 `TrinoResource`로 Trino에 맡긴다.
-경로 출처는 [docs/architectures/dagster.md](https://github.com/Melting-Face/pipeline-study/blob/main/docs/architectures/dagster.md) 「어떻게 도나」다.
+경로 출처는 [docs/architectures/dagster.md](https://github.com/Melting-Face/pipeline-study/blob/ea3aee9/docs/architectures/dagster.md) 「어떻게 도나」다(철거 전 판본).
 
 ## 실습
 
@@ -115,8 +115,8 @@ All definitions loaded successfully.
 
 | 증상 | 먼저 볼 것 | 처방 |
 | --- | --- | --- |
-| `dg dev` 런이 UI에 안 남는다 | `DAGSTER_HOME` | `dagster/dockerfile.d/src`로 지정한다 — [operations.md](https://github.com/Melting-Face/pipeline-study/blob/main/docs/operations.md) |
-| 이미지에 `.venv`가 들어간다 | `.dockerignore` 패턴 | `src/` 접두어를 붙인다 — [conventions/dagster.md](https://github.com/Melting-Face/pipeline-study/blob/main/docs/conventions/dagster.md) |
+| `dg dev` 런이 UI에 안 남는다 | `DAGSTER_HOME` | `dagster/dockerfile.d/src`로 지정한다 — [operations.md](https://github.com/Melting-Face/pipeline-study/blob/ea3aee9/docs/operations.md) |
+| 이미지에 `.venv`가 들어간다 | `.dockerignore` 패턴 | `src/` 접두어를 붙인다 — [conventions/dagster.md](https://github.com/Melting-Face/pipeline-study/blob/ea3aee9/docs/conventions/dagster.md) |
 | 정의를 더했는데 에셋이 UI에 안 뜬다 | 같은 모듈의 `@dg.definitions` | 리소스 등록을 자산 없는 `resources.py`로 옮긴다 |
 | `DagsterInvalidDefinitionError: Cannot annotate context parameter` | 파일 맨 위 `from __future__ import annotations` | 자산·op 모듈에서 뺀다 |
 | `@dbt_assets`가 모델을 0건 수집한다 | 셀렉터가 `path:`인가 | `select="fqn:<dataset>"`과 `project=dbt_project`를 쓴다 |

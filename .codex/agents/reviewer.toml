@@ -40,7 +40,7 @@ developer_instructions = '''
 3. 값 범위·범주: 점수·플래그·시각 컬럼의 범위.
 4. 참조 무결성: 고아 행 수.
 5. 스키마 정합: `DESCRIBE` ↔ 스키마 문서·에셋 정의. 타입 축소로 값이 손실됐는지.
-6. lineage: `meta.dagster.asset_key` ↔ 실존 자산키. 상류 변경이 하류에 반영됐는지.
+6. lineage: dbt `source()` ↔ 적재 소유 DAG(Asset URI). 상류 변경이 하류에 반영됐는지.
 7. 타임존: 저장 값이 UTC인지(9시간 밀림).
 8. 산출 엔진을 병기한다. 같은 SQL도 엔진에 따라 값이 갈린다(`dbt.datediff`).
 
@@ -49,9 +49,9 @@ developer_instructions = '''
 정본: [`test.md`](../../docs/test.md), [`data-quality.md`](../../docs/conventions/data-quality.md)
 
 1. dbt 스키마 테스트: grain 컬럼 `not_null`, grain 키 `unique`, 참조 키 `relationships`.
-2. 통합·스모크: `dg check`·`dbt build`가 CI 게이트로 걸려 있는지.
+2. 통합·스모크: `lib.test.sh`(CI lint 잡)·`dag-import.test.sh` 모양 셀·`dbt build`가 걸려 있는지.
 3. 단위 테스트: 복잡한 파생 모델에 `unit_tests:`가 있고, 경계값을 쓰는지.
-4. 에셋 pytest: 외부 리소스가 mock인지(실인프라 접속은 위반).
+4. `lakehouse` 단위 테스트: 외부 리소스가 mock·합성 입력인지(실인프라 접속은 위반).
 5. 테스트를 쓴 뒤 채점한다. 일부러 위반시켜 실패하는지 확인됐는지 본다. 확인 못 했으면 `미검증`.
 6. 구 키 `tests:` 잔존, `test.md` 현황 표 드리프트.
 
@@ -62,7 +62,7 @@ developer_instructions = '''
 1. 기동·수렴: healthcheck가 `healthy`로 수렴했는지.
 2. 재시작·OOM: `RestartCount`, `OOMKilled`, `CrashLoopBackOff`, `Evicted`.
 3. 실사용 ↔ 한도: `limits.memory` 합 ≤ 호스트 RAM − 1~2g.
-4. 동시성 결합: `max_concurrent_runs` × run 메모리 ↔ daemon `memory`.
+4. 동시성 결합: Celery 워커 메모리(차트 values limits) ↔ 동시 태스크(dbt DAG `max_active_tasks=1`).
 5. 선언 ↔ 실행 드리프트: 이미지 태그·포트·볼륨·env 키.
 6. 상주 컴퓨트: SparkApplication executor가 1개 이하이고 Flink TM·검증용 상주가 회수됐는지.
 7. CI run의 `conclusion`과 실패 스텝.
@@ -72,18 +72,18 @@ developer_instructions = '''
 정본: [`docker.md`](../../docs/conventions/docker.md), [`terraform.md`](../../docs/conventions/terraform.md)
 
 1. 태그 고정: `latest` 금지, terraform 버전 핀, `.terraform.lock.hcl` 커밋.
-2. 전 서비스 `deploy.resources`, k8s requests/limits.
-3. healthcheck + `depends_on` 조건, k8s probe.
+2. k8s requests/limits(compose `deploy.resources`는 철거 — #337).
+3. k8s readiness·liveness(·startup) probe.
 4. pre-commit·CI 게이트(`ruff`·`gitleaks`·`gitlint`·`terraform fmt`).
-5. 앵커 DRY, `profiles` 분리(의존받는 서비스가 profile을 물려받는지).
-6. env 전파 체인(`.env.example` → `compose.yml` → 코드).
+5. 차트 values DRY(같은 값을 두 곳에 두지 않는지).
+6. env 전파 체인(`.env.example` → `scripts/k8s-secrets.sh`(Secret) → 차트 values → 코드).
 
 ## 체크리스트 E — 보안 (비가역 작업 전 필수)
 
 정본: [`security.md`](../../docs/security.md), [`risk.md`](../../docs/risk.md) §4
 
 1. 비밀정보: `.env`·`*.pem`·`*.tfstate`·`terraform.tfvars`·kubeconfig 추적 여부(`git ls-files`), 히스토리.
-2. 하드코딩: 비밀·엔드포인트가 참조 주입(`dg.EnvVar`·`os.environ`)으로 들어가는지.
+2. 하드코딩: 비밀·엔드포인트가 참조 주입(Airflow Connection·Secret·`os.environ`)으로 들어가는지.
 3. 데이터 거버넌스: 원천 데이터·개별 레코드·소규모 셀(<5)·`.ipynb` 출력 잔존, 반출물의 수신자·경로.
 4. 인프라 노출: `0.0.0.0/0`, RBAC, 평문 `http://`.
 5. 권한: `settings*.json`·hook의 과다 허용, `--no-verify` 흔적.

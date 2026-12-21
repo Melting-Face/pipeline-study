@@ -12,7 +12,7 @@
 > **이행 상태(compose)**: **철거했다(B2)** — compose `trino`(`legacy-sql`)와 `trino/etc/`를 지웠다.
 > 다른 카탈로그 DB(compose postgres)를 보던 두 번째 「Trino」가 사라져 이름이 다시 **하나의 엔진**(k8s)을 가리킨다.
 > 철거 전의 선행조건(유지보수 이관·22모델 값 대조)은 dbt·유지보수가 k8s Trino로 옮겨오며 대상 자체가 바뀌었고,
-> 값 대조는 위 「미대조」로 남는다. `dbt-trino` 어댑터와 `TrinoResource`는 현행 경로라 유지한다.
+> 값 대조는 위 「미대조」로 남는다. `dbt-trino` 어댑터는 현행 경로라 유지한다(Dagster `TrinoResource`는 #337로 철거).
 >
 > 🔴 **`trino`라는 이름의 타깃은 없다.** `profiles.yml`에 실재하는 타깃명은 **`dev` · `prod`** 다.
 > trino로 가는 것은 `dev`(개발)와 `prod`이며, **엔진 이름이 아니라 환경 이름으로 적혀 있다.**
@@ -32,8 +32,8 @@ silver/gold 변환 — dbt가 k8s Trino에서 SQL을 실행하고, Trino는 Iceb
 - dbt: `dagster/dockerfile.d/src/dbt_pipelines/profiles.yml`의 `dev`·`prod` 타깃이 `TRINO_HOST`로 접속한다.
   타깃 이름은 엔진이 아니라 환경이다.
   엔진 방언은 `dagster/dockerfile.d/src/dbt_pipelines/macros/cross_engine.sql`이 흡수한다.
-- 유지보수: Dagster `dagster/dockerfile.d/src/src/dagster_project/defs/maintenance.py`가
-  `ALTER TABLE … EXECUTE`를 실행한다.
+- 유지보수: 사람이 `ALTER TABLE … EXECUTE`를 수동 실행한다([../operations.md](../operations.md) §2-2).
+  주간 자동 잡(Dagster `defs/maintenance.py`)은 #337로 철거했다.
 - 카탈로그: 다른 엔진과 같은 Iceberg JDBC 카탈로그 `iceberg`(CNPG)를 본다.
 
 ## 개요
@@ -51,7 +51,7 @@ coordinator가 SQL을 분해해 worker들에 분산하고, 메모리 기반 파�
 
 - **(현행) 역할**: dbt(`dbt-trino`)가 접속하는 쿼리 엔진. Iceberg 테이블을 읽고 써서 silver·gold 모델을 만든다.
 - **(현행) 채택 이유**:
-  - **Iceberg JDBC 카탈로그 공유** — Trino와 Airflow·Dagster(pyiceberg)가 **같은 CNPG `iceberg` DB**(카탈로그 이름
+  - **Iceberg JDBC 카탈로그 공유** — Trino와 Airflow(pyiceberg)가 **같은 CNPG `iceberg` DB**(카탈로그 이름
     `iceberg`)를 재사용한다(별도 메타스토어 불필요, [overview.md](overview.md)).
   - **dbt 친화** — `dbt-trino` 어댑터로 SQL 변환을 선언적으로 관리.
   - **경량 SQL 전용** — 배치 SQL 변환이 주 워크로드라 범용 엔진(Spark)보다 단순(YAGNI).
@@ -81,7 +81,7 @@ ClickHouse `dateDiff`는 경계 교차 횟수를 센다. 엔진을 더하면 [�
 ## 운영 메모 (k8s)
 
 > 유지보수 프로시저는 Spark로 갔다가 **Trino `ALTER TABLE ... EXECUTE`로 되돌아왔다**
-> (k8s Trino 실행 — `defs/maintenance.py`).
+> (k8s Trino 실행 — 잡이던 `defs/maintenance.py`는 #337로 철거, 지금은 수동).
 
 - **JVM 기반** — 힙이 메모리 최다 소비. 힙·컨테이너 한도는 `gitops/apps/trino/values.yaml`이 정본이다 —
   배분 요약은 [resource-sizing.md](../resource-sizing.md) §(B).

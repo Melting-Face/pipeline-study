@@ -2,12 +2,12 @@
 
 > **목적**: 서비스의 **관측 경로**(healthcheck/probe · 로그 · 메트릭)를 선언으로 남기고,
 > 관측 결과를 근거로 쓸 때 지켜야 할 조건을 정한다.
-> **언제 읽나**: `compose.yml`·`k8s/**`에 서비스를 **추가·삭제**할 때, 수집기(Prometheus 등)·
+> **언제 읽나**: `k8s/**`·`gitops/**`·스택 A 컨테이너에 서비스를 **추가·삭제**할 때, 수집기(Prometheus 등)·
 > 알림·대시보드를 손댈 때, 문서·리포트에 **관측 수치**를 적을 때.
 > **연관**: 관측 *수단*의 문법·설정 규칙은 각 정본에 있다 —
-> compose healthcheck + `depends_on`은 [docker.md](docker.md) §1-4,
-> K8s probe는 [k8s.md](k8s.md) §3, 로깅 드라이버·보존은 [docker.md](docker.md) §1-1과
-> [../operations.md](../operations.md) §2, 머티리얼라이즈 메타데이터는 [dagster.md](dagster.md),
+> K8s probe는 [k8s.md](k8s.md) §3(compose healthcheck는 #337로 철거 — [docker.md](docker.md) §1-4),
+> 로깅 드라이버·보존은 [docker.md](docker.md) §1-1과
+> [../operations.md](../operations.md) §2,
 > 토큰 비용 계측은 [../operations.md](../operations.md) §3,
 > 자원 실측 수치는 [../resource-sizing.md](../resource-sizing.md).
 
@@ -21,16 +21,16 @@
 
 ## 1. 관측 수단 등록 의무
 
-서비스를 `compose.yml`·`k8s/**`에 추가할 때, 그 서비스의 관측 경로 세 가지 —
+서비스를 `k8s/**`·`gitops/**`·스택 A에 추가할 때, 그 서비스의 관측 경로 세 가지 —
 **healthcheck/probe · 로그 · 메트릭 엔드포인트** — 중 **무엇을 두고 무엇을 두지 않는지 선언**한다.
 
 - ✅ **"안 둔다"도 유효한 선언**이다. 금지하는 것은 부재가 아니라 **침묵**이다.
 - 선언 위치는 그 서비스 정의 옆(주석) 또는 관련 문서다 —
-  compose·매니페스트를 읽는 사람이 **같은 화면에서** 보게 둔다.
+  매니페스트·values를 읽는 사람이 **같은 화면에서** 보게 둔다.
 - 관측 수단을 **빼는** 변경도 같은 의무를 진다(왜 뺐는지 남긴다).
 
 **근거**: 부재를 나중에 볼 때 그것이 *결정*인지 *누락*인지 **복원할 수 없다**.
-이 규칙을 세울 때 compose 서비스 다수에 healthcheck가 없었고, 그것이 어느 쪽인지 아무도 답하지 못했다
+이 규칙을 세울 때 (지금은 철거된) compose 서비스 다수에 healthcheck가 없었고, 그것이 어느 쪽인지 아무도 답하지 못했다
 (현행 실태는 [../architectures/monitoring.md](../architectures/monitoring.md)). 선언이 없으면
 "의도적으로 안 둔 것"과 "빠뜨린 것"이 같은 모양으로 남고, 그 둘은 대응이 정반대다.
 
@@ -41,9 +41,8 @@
 
 - 수집기를 남길 거면 **타깃을 붙인다.**
 - 붙일 타깃이 없으면 **수집기를 내린다.**
-- ⚠️ **`profiles` opt-in도 면제가 아니다.** 기본 `up`에서 빠져도 선언은 `compose.yml`·구성도·
-  포트표·문서에 계속 나타나고, 읽는 사람에게 **관측 능력이 있다는 인상**을 준다
-  (`profiles`의 용법 자체는 [docker.md](docker.md) §1-6).
+- ⚠️ **opt-in 토글도 면제가 아니다**(Helm values 토글, 철거된 compose `profiles`). 기본 기동에서 빠져도
+  선언은 매니페스트·구성도·포트표·문서에 계속 나타나고, 읽는 사람에게 **관측 능력이 있다는 인상**을 준다.
 
 **근거**: 거짓 신호의 비용은 "없음"보다 크다. 관측 수단이 **없는 상태**는 다음 사람이 보면 바로
 보이지만, **있는데 아무것도 안 보는 상태**는 점검을 통과하며 남는다 — 그 상태를 근거로
@@ -91,8 +90,9 @@
 관측 경로의 생존은 필요조건이지 충분조건이 아니다. **알림이 있다고 관측이 되는 것이 아니다** —
 신호가 포화되면 경로는 살아 있는 채로 **판별력만** 죽는다. 저장소 안에 근거가 둘 있다.
 
-- `dagster_project/defs/automation.py`의 `dbt_all_schedule`이 `default_status=STOPPED`인 이유가
-  주석에 남아 있다 — *"매시각 실패가 쌓이면 빨간불이 배경 소음이 되어 진짜 회귀를 가린다."*
+- 철거된 Dagster의 `dbt_all_schedule`이 `default_status=STOPPED`였던 이유가 주석에 남아 있었다
+  ([`defs/automation.py`](https://github.com/Melting-Face/pipeline-study/blob/ea3aee9/dagster/dockerfile.d/src/src/dagster_project/defs/automation.py)) —
+  *"매시각 실패가 쌓이면 빨간불이 배경 소음이 되어 진짜 회귀를 가린다."*
   실패 알림을 **켜 두는 것**이 오히려 관측을 무력화하는 반대 방향의 사례다.
 - [../resource-sizing.md](../resource-sizing.md)의 표는 오래 "검증된 값"으로 인용됐지만
   **아무도 실측과 대조하지 않았다.** 수치가 그 자리에 있다는 사실이 관측을 대신했다.

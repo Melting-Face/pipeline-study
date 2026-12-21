@@ -137,7 +137,7 @@ gitops/charts/<app>/         ArgoCD가 sync하는 대상 — 앱 하나 = umbrel
 | `terraform/lakehouse-platform/` | 철거 — 오퍼레이터는 ArgoCD로, Dagster는 미배포 | ① |
 | `scripts/k8s-operators.sh` | 철거 — cert-manager·네임스페이스가 차트·`CreateNamespace`로 | ① |
 | `gitops/charts/cert-manager/` · `gitops/apps/cert-manager/` | 철거(B3 — 유일한 소비자였던 Flink 웹훅을 끔). 재도입 조건은 [conventions/k8s/cnpg.md](conventions/k8s/cnpg.md)(Barman 플러그인) | — |
-| `k8s/dagster/*` · `scripts/k8s-dagster.sh` | **삭제**(git 이력으로 복원 가능). 이미지·코드(`dagster/dockerfile.d`)는 호스트 Dagster용으로 유지 | ① |
+| `k8s/dagster/*` · `scripts/k8s-dagster.sh` | **삭제**(git 이력으로 복원 가능). 이미지·코드(`dagster/dockerfile.d`)는 호스트 Dagster용으로 유지했다가 #337에서 정의를 철거(dbt 프로젝트만 남음) | ① |
 | `scripts/k8s-up.sh` | 축소 — podman 머신·레지스트리만 | ① |
 | `scripts/k8s-env.sh` | `KUBECONFIG` export + 컨텍스트 가드 추가(§6) | ① |
 | `scripts/k8s-poc-storage.sh` | 철거 — 데이터 층은 차트로, Secret은 `scripts/k8s-secrets.sh`로 | ② |
@@ -346,7 +346,8 @@ PR마다 함께 갱신할 단일 출처: [setup.md](setup.md) §3·[setup/local-
 
 - **Airflow(③)가 서기 전까지 클러스터 안에서 도는 오케스트레이터가 없다.**
   데이터 재적재 경로(`raw_assets.py` → 적재 → dbt)는 Dagster 정의라, 그 사이 재적재가 필요하면
-  **호스트 Dagster**(`host-dagster` profile)로 돌린다. 이 경로가 새 클러스터의 SeaweedFS·카탈로그에 붙는지는
+  **호스트 Dagster**(`host-dagster` profile)로 돌렸다(설계 당시 결정 — 호스트 Dagster·compose는 이후 철거됐다, #337).
+  이 경로가 새 클러스터의 SeaweedFS·카탈로그에 붙는지는
   PR2 관문 ④에서 확인한다.
 - **수렴 순서가 비결정적**이라 첫 sync에서 일시적 Degraded·재시도 로그가 정상이다 — 관문 ①은 최종 상태로만 판정한다.
 - **겹 1의 List 원소 제거 적용 여부 미확인**(§4 — 관문 ③에서 잔존은 관측했으나 기제는 못 갈랐다)은

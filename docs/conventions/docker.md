@@ -1,54 +1,26 @@
-# Docker · Compose · Dockerfile 규칙
+# Docker · Dockerfile 규칙
 
-> **목적**: 컨테이너 빌드·구성 규칙(재현성·자원 관리).
-> **언제 읽나**: `compose.yml`·`Dockerfile` 수정, 이미지 버전·healthcheck·리소스 한도 작업 시.
+> **목적**: 컨테이너 이미지 빌드·발행 규칙(재현성·공급망).
+> **언제 읽나**: `Dockerfile`·이미지 태그 수정, 스택 A 컨테이너(SeaweedFS) 버전 작업 시.
 > **연관**: 자원 **수치** 산정은 [resource-sizing.md](../resource-sizing.md), 환경변수 주입은 [../operations.md](../operations.md).
 
-`data-pipeline` 레포에서 이식. 이 레포 `compose.yml`은 대부분 이미 준수하며, 아래는 그 규칙을 명문화한 것이다.
+`data-pipeline` 레포에서 이식했다. **`compose.yml`은 #337로 철거했다** — §1의 compose 규칙은 절 번호만 남기고
+철거 기록으로 줄였다(마지막 판본은 [커밋 `ea3aee9`의 이 문서](https://github.com/Melting-Face/pipeline-study/blob/ea3aee9/docs/conventions/docker.md)).
+남은 컨테이너는 Dockerfile 4개(`images/airflow/`·`k8s/{spark,flink,kafka}/`)와 스택 A의 SeaweedFS다.
 
-> ⚠️ **용어 주의**: 여기서 말하는 "리소스 제한"은 **컨테이너 자원**(`deploy.resources`)이다.
-> Dagster **Resource**(코드: `S3Resource`·IO 매니저 등)와 혼동하지 않는다 —
-> 후자는 [conventions/dagster.md](dagster.md).
+## 1. 컨테이너 (compose 철거 후)
 
-## 1. Compose
+### 1-1. 로깅은 json-file 드라이버로 상한을 건다
 
-### 1-1. 로깅은 json-file 드라이버 + YAML 앵커로 통일
-
-```yaml
-x-docker-logging: &docker-logging
-  logging:
-    driver: "json-file"
-    options:
-      max-size: "10m"    # 파일당 10MB
-      max-file: "20"     # 최대 20개 → 컨테이너당 최대 200MB
-```
-
-모든 서비스에 `<<: *docker-logging`으로 적용한다. (보존 정책은 [../operations.md](../operations.md) §2)
+스택 A `docker_container.seaweedfs`는 `log_opts`로 `max-size: 10m`·`max-file: 20`(컨테이너당 최대 200MB)을 선언한다.
+보존 정책은 [../operations.md](../operations.md) §2.
 
 > ⚠️ **podman의 json-file 드라이버는 `max-file`을 적용하지 않는다** — 선언은 Docker와의 호환을 위해 남긴다.
-> compose 밖 컨테이너(스택 A `docker_container.seaweedfs`)도 같은 값을 `log_opts`로 선언하지만, podman이
-> 그 값을 되읽어 주지 않아 매 `plan`이 교체로 나오므로 `ignore_changes`로 둔다.
+> podman이 그 값을 되읽어 주지 않아 매 `plan`이 교체로 나오므로 `ignore_changes`로 둔다.
 
-### 1-2. 환경변수·공통부는 YAML 앵커로 중복 제거 (DRY)
+### 1-2. (철거) YAML 앵커로 공통부 묶기
 
-동일 이미지·설정을 공유하는 서비스는 앵커로 공통부를 모은다.
-
-```yaml
-# webserver·daemon 공통부(빌드·env·볼륨·depends_on)를 한곳에
-x-dagster-common: &dagster-common
-  build: { context: dagster/dockerfile.d/ }
-  environment:
-    - POSTGRES_USER=${POSTGRES_USER}
-    # ...
-  depends_on:
-    postgres: { condition: service_healthy }
-
-services:
-  dagster-webserver:
-    <<: [*docker-logging, *dagster-common]   # 앵커 병합
-```
-
-- 새 환경변수를 이 두 서비스에 넣을 땐 **앵커에 한 번만** 추가한다([../operations.md](../operations.md) §1-1).
+compose 서비스의 공통 env를 앵커 하나로 묶던 규칙이다. compose 철거로 대상이 없다.
 
 ### 1-3. 이미지 버전은 반드시 명시 (`latest` 금지)
 
@@ -59,8 +31,8 @@ services:
 # Bad
 image: trinodb/trino:latest
 
-# Good — 현재 레포
-image: postgres:15
+# Good
+image: chrislusf/seaweedfs:4.36
 ```
 
 ```dockerfile
@@ -86,112 +58,35 @@ FROM trinodb/trino:${TRINO_VERSION}
   (이 이미지의 경우 arm64) 그대로 박으면 amd64 호스트에서 깨진다. 멀티아키를 유지하려면
   **태그 또는 이미지 인덱스 digest**를 쓴다.
 
-### 1-4. Healthcheck + `depends_on` 조건 명시
+### 1-4. (철거) Healthcheck + `depends_on`
 
-기동 순서를 헬스체크로 강제해 초기화 경쟁(race)을 막는다.
+compose 서비스의 기동 순서를 헬스체크로 강제하던 규칙이다. 클러스터에서는 probe가 같은 일을 한다
+([k8s.md](k8s.md) §3).
 
-```yaml
-services:
-  postgres:
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
-      interval: 10s
-      timeout: 8s
-      retries: 5
-  dagster-daemon:
-    depends_on:
-      postgres: { condition: service_healthy }   # DB가 준비된 뒤 기동
-```
+### 1-5. (철거) `deploy.resources`
 
-### 1-5. 모든 서비스에 `deploy.resources` 명시
+compose 서비스마다 CPU·메모리 한도를 두던 규칙이다. 클러스터에서는 파드 `resources`가 같은 일을 한다
+([k8s.md](k8s.md) §2). 수치는 [resource-sizing.md](../resource-sizing.md)가 단일 관리한다.
 
-호스트 리소스 초과로 인한 **OOM·CPU 경합**을 방지하기 위해 모든 서비스에 CPU·메모리 한도를 명시한다.
-Compose v2는 Swarm 없이 단독 실행에서도 `deploy.resources`를 적용한다.
+### 1-6. (철거) `profiles`로 옵션 기능 분리
 
-```yaml
-services:
-  my-service:
-    deploy:
-      resources:
-        limits:        # 상한(하드)
-          cpus: "1.0"
-          memory: 1g
-        reservations:  # 예약(소프트, 보장 최소)
-          cpus: "0.5"
-          memory: 512m
-```
-
-- **배분 원칙·서비스별 수치·daemon 메모리 계산식**은 [resource-sizing.md](../resource-sizing.md)에서 단일 관리한다.
-- 원칙 요약: `limits.memory` 합 ≤ 호스트 RAM − OS 여유(1~2g).
-  메모리 최다 소비는 `dagster-daemon`(run 서브프로세스 fork)이다.
-- `max_concurrent_runs`(`dagster.yaml`)와 daemon `memory`는 **강하게 결합** — 한쪽만 바꾸면
-  OOM 또는 낭비. 반드시 함께 조정한다([resource-sizing.md](../resource-sizing.md)).
-
-### 1-6. 옵션 기능은 `profiles`로 분리 (뼈대 = 항상, 부가기능 = opt-in)
-
-핵심 서비스(뼈대)와 부가기능(모니터링 등)을 **한 파일**에서 관리하되, 부가기능은
-`profiles`로 태그해 기본 `up`에서 제외한다(적은 파일로 파악 — 파일 분할 없이 토글).
-
-```yaml
-services:
-  some-core: {}                  # 뼈대: profile 없음 → 항상 실행(형식 예시 — 현행 뼈대는 비었다)
-  dagster-webserver:
-    profiles: ["host-dagster"]   # 옵션: --profile host-dagster 일 때만 기동
-```
-
-- **뼈대(core)**: **비었다** — 현행 compose 서비스는 전부 opt-in이다.
-- **옵션**: `host-dagster`(`dagster-webserver`·`dagster-daemon`·`postgres`) · `legacy-meta`(`postgres`).
-- **compose 밖**: 오브젝트 스토리지 정본 `seaweedfs`는 Terraform 스택 A(`docker_container.seaweedfs`)가 소유한다.
-  compose 서비스는 `host.containers.internal:<게시 포트>`로 닿고(podman 전제 — Docker Desktop은
-  `host.docker.internal`), compose `depends_on`으로 표현할 수 없어 **스택 A를 먼저 apply하는 것은 운영자 몫**이다.
-
-```bash
-docker compose up -d                          # 뼈대만(현행은 아무것도 안 뜬다)
-docker compose --profile host-dagster up -d   # 뼈대 + 호스트 Dagster
-COMPOSE_PROFILES=host-dagster docker compose up -d   # 프로필 고정
-```
-
-> **`profiles`는 "제거 예정"의 중간 단계로도 쓴다** — **"중단"과 "삭제"를 분리**하면 자원은 즉시
-> 회수되면서 롤백 비용이 0으로 유지된다. compose `trino`(`legacy-sql`)가 그 사례였고 철거됐다
-> ([../architectures/trino.md](../architectures/trino.md)).
-> `seaweedfs`는 이 처리에서 **되돌아왔다가 compose를 떠났다** — 정본을 K8s로 옮겨 중단했었고, 클러스터 밖
-> 외부 스토리지로 compose에서 다시 정본이 된 뒤, 지금은 Terraform 스택 A가 컨테이너를 소유한다
-> ([../architectures/storage.md](../architectures/storage.md)). 그래서 profile `storage`는 없다.
-> compose `prometheus`(`monitoring`)는 이 중간 단계를 거치지 않고 **바로 철거**됐다 — 정본 워크로드를 보지 않는
-> 수집기는 opt-in이어도 거짓 신호라서다([monitoring.md](monitoring.md) §2). 수집기는 클러스터 안으로 옮겼다
-> ([../architectures/monitoring.md](../architectures/monitoring.md)).
-
-> `profiles`를 붙인 서비스를 **의존**(`depends_on`)하는 뼈대 서비스가 없어야 한다(있으면 기본 기동이 깨진다).
-> 옵션↔옵션 의존은 같은 프로필을 공유하거나 함께 활성화한다. 대안인 다중 파일 `-f` override는
-> YAML 앵커가 파일 스코프라 기능 파일에서 공용 앵커를 못 써 이 레포에선 profiles를 택했다.
->
-> 🔴 **의존받는 서비스는 의존하는 쪽의 profile을 전부 물려받아야 한다.** 빠뜨리면 의존하는 쪽의
-> profile만 켰을 때 **의존 비활성으로 깨진다**. 현행 사례는 `postgres`다 — `dagster-*`(`host-dagster`)가
-> 의존하므로 자기 profile `legacy-meta`에 그것을 더해 profile이 2개다(철거된 `trino`의 `legacy-sql`까지 3개였다).
-> (옛 compose `seaweedfs`도 `trino`·`prometheus`의 의존으로 3개였으나 스택 A로 옮겨 사례에서 빠졌다 —
-> 의존하던 둘도 지금은 철거됐다.)
-> 바꾼 뒤에는 **profile별로 `docker compose --profile <p> config --services`를 돌려 확인**한다
-> — 이 검증은 기동 없이 수초면 끝난다.
+compose 서비스를 `--profile <name>`으로 opt-in 기동하던 규칙이다. 남는 교훈은 하나다 —
+**「중단」과 「삭제」를 분리하면 자원은 즉시 회수되고 롤백 비용은 0으로 남는다.** compose `trino`가
+profile로 중단됐다가 철거됐고([../architectures/trino.md](../architectures/trino.md)), compose 전체가 같은 길로
+철거됐다(#337). 클러스터에서 같은 분리는 오퍼레이터/워크로드 경계로 나타난다([k8s.md](k8s.md) §9-3).
 
 ## 2. Dockerfile
 
-- 컨테이너는 **비루트 사용자**로 실행한다. `USER 1000` 전환 **전에** 소유권을 넘긴다:
-  `chown -R 1000:1000 $DAGSTER_HOME`.
-- pip 설치는 `--no-cache-dir --compile --prefer-binary`로 이미지 크기·빌드 시간을 줄인다.
+- 컨테이너는 **비루트 사용자**로 실행한다. 사용자 전환 **전에** 소유권을 넘긴다
+  (예: `images/airflow/Dockerfile`은 `/opt/dbt-venv`를 `chown -R airflow:root` 한 뒤 `USER airflow`).
+- pip 설치는 `--no-cache-dir`로 이미지 크기를 줄인다.
 - `hadolint`(`.hadolint.yaml`)로 Dockerfile을 린트한다([general.md](general.md)).
 
 - **extras와 dependency-group을 섞지 않는다.** `-e ".[dev]"`는 `[project.optional-dependencies]`에
   `dev`가 있을 때만 유효하다. PEP 735 `[dependency-groups]`의 그룹은 extras가 아니라서 pip이
   **에러 없이 `WARNING: … does not provide the extra 'dev'`만 찍고 통과**한다 — 설치된 줄 알지만
-  아무것도 안 깔린 상태가 된다(빌드 로그에서 실재 확인). 런타임 이미지에는 애초에
-  dev 도구를 넣지 않으므로 **`-e .`이 정답**이다.
-
-```dockerfile
-RUN pip install --no-cache-dir --compile --prefer-binary -e . \
-    && chown -R 1000:1000 /opt/dagster/dagster_home
-
-USER 1000
-```
+  아무것도 안 깔린 상태가 된다(철거된 Dagster 이미지 빌드 로그에서 실측). 런타임 이미지에는 애초에
+  dev 도구를 넣지 않는다.
 
 ## 3. 이미지 발행 (GHCR)
 
@@ -230,8 +125,6 @@ Spark·Flink 러너 이미지는 이 경로가 아니라 로컬 레지스트리 
 
 ## 참고
 
-- Docker Compose — `deploy.resources`: https://docs.docker.com/reference/compose-file/deploy/#resources
-- Docker Compose — extension fields(YAML 앵커): https://docs.docker.com/reference/compose-file/fragments/
 - Docker — logging drivers(json-file): https://docs.docker.com/config/containers/logging/json-file/
 - Trino — release types(LTS): https://trino.io/docs/current/release.html
 - hadolint: https://github.com/hadolint/hadolint

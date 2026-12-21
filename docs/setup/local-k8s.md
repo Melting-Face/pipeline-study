@@ -71,7 +71,7 @@ podman run -d --restart=always \
 의존 그래프가 지킨다. **메인 체크아웃에서만** apply한다 — 데이터 기본 경로 `seaweedfs/data`가 체크아웃마다 따로
 생기므로 linked worktree에서 apply하면 precondition이 멈춘다.
 
-**체크리스트** — `.env`의 `AWS_*`와 `ICEBERG_S3_*`는 같은 값이다(compose 컨테이너는 `AWS_*`를 읽는다).
+**체크리스트** — `.env`의 `AWS_*`와 `ICEBERG_S3_*`는 같은 값이다(호스트 스크립트는 `AWS_*`를 읽는다).
 일치를 검사하는 단계는 없고, 다르면 나열은 되는데 `load_table`이 `ACCESS_DENIED`로 죽는다.
 
 ```shell
@@ -120,9 +120,9 @@ export KUBECONFIG=~/.kube/lakehouse.config   # 스택 A가 쓴 클러스터 전�
   ```
 
 - **생기는 것(S3)**: S3 API `http://localhost:8333`(루프백만), 데이터 디렉터리 `seaweedfs/data`, 버킷 3개.
-  compose 컨테이너(`host-dagster`)는 `host.containers.internal:<게시 포트>`로 닿는다 —
-  compose 의존으로 표현할 수 없어 **스택 A를 먼저 apply하는 것은 운영자 몫**이다. 이 이름은 podman 전제다
-  (Docker Desktop은 `host.docker.internal`).
+  호스트 스크립트·노트북은 `localhost:8333`으로, 다른 컨테이너는 `host.containers.internal:<게시 포트>`로 닿는다
+  (이 이름은 podman 전제 — Docker Desktop은 `host.docker.internal`). 이 경로를 쓰던 compose 컨테이너
+  (`host-dagster`)는 철거됐다(#337). **스택 A를 먼저 apply하는 것은 운영자 몫**이다.
 - `kubectl`에 옵션을 붙이는 대신 `KUBECONFIG`를 export한다(zsh는 `$K` 형태의 명령 변수를 쪼개지 않는다).
 - 포트 매핑은 **생성 시점에만** 정해진다. 포트를 바꾸려면 destroy → 새 `-var`로 apply.
 - **클러스터를 다시 만들면 `seaweedfs` 컨테이너도 교체**된다(`replace_triggered_by` — 새 kind 네트워크에 별칭을

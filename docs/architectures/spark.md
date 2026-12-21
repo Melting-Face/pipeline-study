@@ -9,8 +9,8 @@
 - 오퍼레이터: ArgoCD 앱 `gitops/charts/spark-operator/`.
 - 러너 이미지 `k8s/spark/Dockerfile.spark-runner`, PoC 매니페스트
   `k8s/spark/sparkapplication-poc.yaml`·`k8s/spark/poc_ingest.py`.
-- 트리거: Dagster `dagster/dockerfile.d/src/src/dagster_project/defs/poc/resources.py`의 `SparkOperatorResource`가
-  CR을 제출하고 폴링한다.
+- 트리거: 사람이 매니페스트를 수동 제출한다.
+  제출·폴링하던 Dagster `SparkOperatorResource`(`defs/poc/`)는 #337로 철거했다.
 - 쓰는 곳: Iceberg 카탈로그 `iceberg` + S3(SeaweedFS). dbt 엔진은 Spark가 아니라 Trino다.
 
 ## 개요
@@ -46,8 +46,8 @@ Spark는 **범용 분산 데이터 처리 엔진**이다. driver가 DAG를 스�
 
 ## 운영 메모
 
-- **트리거**: Dagster(호스트) 자산이 `PipesK8sClient`로 `SparkApplication`을 제출·폴링하고
-  로그·materialization을 회수한다([../conventions/k8s.md](../conventions/k8s.md) §9~11).
+- **트리거**: 수동 제출이다 — 철거된 Dagster 자산은 커스텀 리소스로 `SparkApplication`을 제출·폴링하고
+  driver 로그를 회수했다(#337 이전). 판정 기준은 [../conventions/k8s.md](../conventions/k8s.md) §9~11.
 - **Iceberg 접속**: `iceberg-spark-runtime`으로 **Flink와 동일 JDBC 카탈로그**를 공유한다(낙관적 동시성).
   스냅샷 메타데이터에 커밋 엔진이 남아 **같은 카탈로그에 두 서명이 공존**한다.
 
@@ -171,20 +171,20 @@ dbt-spark 지원 method에 connect가 없어 그 경로는 어댑터 계약이 �
 
 - **지금(번복)**: **Trino `optimize`** 로 되돌렸다 — Spark Connect 철거로 Connect 경유 실행이 사라졌다
   ([maintenance.py](https://github.com/Melting-Face/pipeline-study/blob/ea3aee9/dagster/dockerfile.d/src/src/dagster_project/defs/maintenance.py), op config `engine`).
+  그 잡도 #337로 철거해 지금은 사람이 Trino에서 수동 실행한다(절차는 [../operations.md](../operations.md) §2-2).
   아래는 Spark로 옮겼던 때의 결정 기록이다(Spark 경로를 되살릴 때 참고).
 - **(이력) Spark 이관 때**: **Spark `rewrite_data_files`** 로 처리했다(Trino에서 이관 — Trino 제거의 선행조건①).
   `remove_orphan_files`도 함께 Spark로 옮겨 **유지보수 엔진을 하나로** 모았다.
   유지보수 잡의 **1·3단계 op로 구현**했다
   ([maintenance.py](https://github.com/Melting-Face/pipeline-study/blob/ea3aee9/dagster/dockerfile.d/src/src/dagster_project/defs/maintenance.py)).
-  접속은 **공식 통합 `dagster-pyspark`의 `LazyPySparkResource`** 를 쓴다(커스텀 리소스를 만들지 않는다 —
-  [conventions/dagster.md](../conventions/dagster.md)의 "불필요한 서브클래싱 지양"). Spark Connect로 붙이는
-  방법은 **`spark_config={"spark.remote": ...}`** 한 줄이다 — 내부 `builder.config(k, v)`가 이 키를 받아
+  접속은 **공식 통합 `dagster-pyspark`의 `LazyPySparkResource`** 를 썼다(커스텀 리소스를 만들지 않는다 —
+  당시 Dagster 컨벤션의 "불필요한 서브클래싱 지양"). Spark Connect로 붙이는
+  방법은 **`spark_config={"spark.remote": ...}`** 한 줄이었다 — 내부 `builder.config(k, v)`가 이 키를 받아
   `pyspark.sql.connect` 세션을 만든다(실측). 카탈로그 설정은 **서버 측**에 있어
-  Dagster는 주소만 갖는다(비밀정보 비노출).
-  - **`Lazy~`를 쓰는 이유**: 세션을 `spark_session` **접근 시점**에 만든다. 비-Lazy(`PySparkResource`)는
-    리소스 초기화에서 즉시 연결해, 유지보수와 무관한 run까지 Spark Connect 가용성(=port-forward)에 묶인다.
-  - **`dagster-spark`는 직접 쓰지 않는다** — `spark-submit` 래퍼(`create_spark_op`)라 용도가 다르다.
-    `dagster-pyspark`가 설정 스키마를 가져다 쓰므로 전이 의존으로만 설치된다.
+  Dagster는 주소만 가졌다(비밀정보 비노출).
+  - **`Lazy~`를 쓴 이유**: 세션을 `spark_session` **접근 시점**에 만든다. 비-Lazy(`PySparkResource`)는
+    리소스 초기화에서 즉시 연결해, 유지보수와 무관한 run까지 Spark Connect 가용성(=port-forward)에 묶였다.
+  - **`dagster-spark`는 직접 쓰지 않았다** — `spark-submit` 래퍼(`create_spark_op`)라 용도가 다르다.
   - **제약**: Spark Connect 세션은 `sparkContext`를 지원하지 않는다(`NOT_IMPLEMENTED`).
     RDD·`sc.parallelize`가 필요한 코드는 Connect로 못 옮긴다 — 유지보수는 SQL만 써서 무관하다.
 - **Trino와 다른 지점(값에 영향)**: Spark bin-pack은 `min-input-files`(기본 5) 미만이면 그룹을

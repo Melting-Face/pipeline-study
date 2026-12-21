@@ -134,7 +134,8 @@ lineage(스트림): **Iceberg bronze(changelog 스트리밍 읽기) → Flink(�
 > Spark 경로도 실제로는 Pipes가 아니라 자체 `SparkOperatorResource`이고 `dagster-k8s`는 **미설치**다 —
 > 종전 서술은 **착수 전 계획이 그대로 남아 있던 것**이며, Spark 배선 시점에 이미 사실과 달랐다.
 > `K8sRunLauncher`는 축이 다르다(run 자체를 파드로 띄우는 옵션이라 트리거 수단이 아니다).
-> 경로별 비교는 [architectures/dagster.md](architectures/dagster.md) §원격 컴퓨트 트리거.
+> 경로별 비교는 [architectures/dagster.md @ ea3aee9](https://github.com/Melting-Face/pipeline-study/blob/ea3aee9/docs/architectures/dagster.md)
+> §원격 컴퓨트 트리거(Dagster 철거 전 판본).
 
 ### Trino 제거 결정 번복
 

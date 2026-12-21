@@ -69,10 +69,10 @@ sparksql은 RF01이 기본 비활성이라 드러나지 않았다). 해당 줄�
 
 ## 디렉토리 / 레이어링 (Medallion)
 
-- **`models/` 하위 디렉토리는 서브프로젝트(데이터셋)명으로 묶는다** — Dagster 데이터셋 서브프로젝트(`<dataset>/`)와 1:1.
+- **`models/` 하위 디렉토리는 데이터셋명으로 묶는다** — Iceberg 네임스페이스·Airflow DAG 셀렉터 단위와 1:1.
   메달리온 레이어명(`bronze`/`silver`/`gold`)을 **디렉토리명으로 쓰지 않는다.**
 - **메달리온 레이어는 tag로 표기**한다(스키마 접두어·디렉토리명으로 인코딩하지 않는다).
-  Dagster 쪽에서는 동일 레이어를 `kinds`로 표기한다([dagster.md](dagster.md)).
+  (철거된 Dagster는 같은 레이어를 `kinds`로 표기했다.)
 
 | 레이어                  | 의미                          | materialization 권장 |
 | ----------------------- | ----------------------------- | -------------------- |
@@ -95,8 +95,8 @@ models/
 ├── geeknews/          # 유지 — silver geeknews_items_latest(geeknews_dbt) + gold geeknews__cve_links(alerts_dbt)
 ├── us_equity_krw/     # 동결 — silver fx_usdkrw_daily + gold us_equity_krw__close_daily(Airflow us_equity_krw_dbt)
 ├── stock_forecast/    # 동결 — silver 10 + gold stock_forecast__direction_training_h1
-│                      #   (Dagster 소유 9 · Airflow us_equity_krw_dbt 2)
-├── mimic_iv/          # 동결 — 실버 22개(SOFA → Sepsis-3, mimic-code 포팅, Dagster)
+│                      #   (오케스트레이터 없음 9 — Dagster 철거 · Airflow us_equity_krw_dbt 2)
+├── mimic_iv/          # 동결 — 실버 22개(SOFA → Sepsis-3, mimic-code 포팅, 오케스트레이터 없음)
 │   ├── source.yml     # 적재 11테이블 source 선언
 │   └── tables/        # sofa.sql · sepsis3.sql · suspicion_of_infection.sql · …
 └── eicu/              # 동결 — source.yml만 있다(실버 모델 미이식)
@@ -117,48 +117,33 @@ models/
 
 ## 모델 설정 (선언적)
 
-- materialization·group 등은 **`dbt_project.yml`의 `+config`** 또는 모델 상단
+- materialization·schema 등은 **`dbt_project.yml`의 `+config`** 또는 모델 상단
   **`{{ config(...) }}`** 로 선언한다.
-- Dagster 그룹도 dbt 쪽 config로 선언한다 (Dagster 서브클래싱 대신).
 
 ```yaml
 # dbt_project.yml — 디렉토리는 데이터셋명, 레이어는 +tags로 표기
 models:
   dbt_pipelines:
-    eicu: # ← 서브프로젝트(데이터셋) 디렉토리
+    eicu: # ← 데이터셋 디렉토리
       +schema: eicu # 출력 스키마 = Iceberg 네임스페이스 (generate_schema_name로 접두어 없음)
-      +meta:
-        dagster:
-          group: eicu # Dagster 에셋 그룹을 dbt config로 선언
 ```
 
 > **출력 스키마**: 데이터셋 디렉토리에 `+schema: <namespace>`를 주면 커스텀 매크로
 > `generate_schema_name`이 target schema(dev/prod) **접두어 없이** 그대로 적용한다
-> (메달리온은 스키마가 아닌 tag/kind로 표기 — `macros/generate_schema_name.sql`).
-> **소유**: 각 데이터셋 모델은 Dagster `defs/<dataset>/dbt_assets.py`의
-> `@dbt_assets(select="fqn:<dataset>")`가 머티리얼라이즈한다([dagster.md](dagster.md)).
+> (메달리온은 스키마가 아닌 tag로 표기 — `macros/generate_schema_name.sql`).
+> **소유**: 정기 빌드는 Airflow Cosmos DAG(`images/airflow/dags/*_dbt.py`)의 셀렉터가 정한다.
+> 셀렉터에 없는 동결 모델(`mimic_iv`·`eicu`·`stock_forecast` 일부)은 수동 `dbt build`로만 돈다.
+> `dbt_project.yml`·`source.yml`에 남은 `meta.dagster.*` 선언은 소비자가 없는 철거 잔재다(#337, 무해).
 
-### `@dbt_assets` 셀렉터는 `fqn:` 을 쓴다 (`path:` 금지)
+### Cosmos 셀렉터는 `path:`·`tag:`를 쓴다 (`fqn:`은 완전 일치)
 
-데이터셋 소유 셀렉터는 **`select="fqn:<dataset>"`** 로 쓴다(`manifest`만으로 해석).
-
-```python
-# defs/mimic_iv/dbt_assets.py
-@dbt_assets(
-    manifest=dbt_project.manifest_path,
-    project=dbt_project,
-    select="fqn:mimic_iv",   # models/mimic_iv/ 하위 모델 전체를 데이터셋 단위로 소유
-)
-def mimic_iv_dbt_models(context, dbt): ...
-```
-
-- **`path:models/<dataset>` 를 쓰지 말 것.** `path:` 셀렉터는 정의 빌드 시점의
-  **cwd 기준 파일시스템 글롭**이라, Dagster가 프로젝트 밖 경로에서 정의를 로드하면
-  `The selection criterion 'path:...' does not match any enabled nodes` 경고와 함께
-  **모델이 하나도 수집되지 않는다**(모델이 0개일 땐 드러나지 않는 잠복 버그).
-- `fqn:<dataset>` 은 manifest의 fqn(`dbt_pipelines.<dataset>.…`)만으로 매칭하므로
-  cwd·파일시스템에 의존하지 않아 안전하다. `project=dbt_project` 는 런타임 `dbt build`
-  의 작업 디렉토리를 프로젝트로 고정하기 위해 함께 넘긴다.
+- 🔴 **Cosmos `DbtTaskGroup`에서 데이터셋 디렉터리를 고를 때는 `path:models/<dataset>`를 쓴다.**
+  Cosmos의 `fqn:`은 **완전 일치**라(dbt는 접두 일치) `fqn:<dataset>`은 모델을 **0개** 고른다
+  (`images/airflow/dags/us_equity_krw_dbt.py` 주석 — 실측). 정본은 [airflow.md](airflow.md) §2다.
+- 데이터셋을 가로지르는 모델은 `tag:`로 묶는다(`tag:alerts` — 소유 DAG 하나, 나머지는 `exclude`).
+- (이력) 철거된 Dagster `@dbt_assets`에서는 반대로 `path:`를 금지했다 — 정의 빌드 시점의 **cwd 기준 글롭**이라
+  프로젝트 밖에서 로드하면 모델이 하나도 수집되지 않았다(#337, 마지막 판본 `ea3aee9`). 이 금지는 Cosmos에
+  적용하지 않는다.
 
 ```sql
 -- models/eicu/eicu__patient_summary.sql
@@ -177,23 +162,20 @@ group by patient_id
 - 모델 간 참조는 항상 **`{{ ref('...') }}`**, 원천 참조는 **`{{ source('...') }}`** 를 쓴다.
   하드코딩된 테이블명을 금지한다 (lineage 보존).
 
-### Dagster가 적재한(=dbt 미생성) 테이블은 `source()`로 참조한다
+### dbt가 만들지 않은 테이블(적재분)은 `source()`로 참조한다
 
-S3 → Iceberg 적재 테이블(`<dataset>/`)은 **dbt가 만들지 않으므로** dbt source로 선언하고
-`{{ source(...) }}`로 참조한다. source 정의는 **데이터셋별 서브디렉토리**에 둔다
-(`models/<dataset>/source.yml`). 현재: `models/eicu/source.yml`, `models/mimic_iv/source.yml`.
+S3 → Iceberg 적재 테이블(Airflow bronze, 동결 데이터셋의 기존 적재분)은 **dbt가 만들지 않으므로**
+dbt source로 선언하고 `{{ source(...) }}`로 참조한다. source 정의는 **데이터셋별 서브디렉토리**에 둔다
+(`models/<dataset>/source.yml` — 데이터셋마다 하나).
 
 ```yaml
 # models/eicu/source.yml
 version: 2
 sources:
   - name: eicu
-    schema: eicu # Iceberg 네임스페이스 = Trino 스키마 (eicu NAMESPACE)
+    schema: eicu # Iceberg 네임스페이스 = Trino 스키마
     tables:
       - name: patient
-        meta:
-          dagster:
-            asset_key: ["patient"] # ← Dagster 자산키와 1:1 매핑(lineage 연결)
 ```
 
 ```sql
@@ -201,12 +183,10 @@ sources:
 select * from {{ source('eicu', 'patient') }}
 ```
 
-- **`schema`는 Iceberg 네임스페이스(= `defs/<dataset>/constants.py`의 `NAMESPACE`)와 반드시 일치**해야
-  한다. 둘은 단일 출처로 함께 바뀐다.
-- **`meta.dagster.asset_key`** 로 dbt source를 기존 Dagster 자산키에 매핑한다. 미지정 시 dagster-dbt
-  기본값은 `[source_name, table]`(2-세그먼트)이라 단일 세그먼트 자산키(`patient` 등)와 어긋나 lineage가
-  끊긴다. (근거: `dagster_dbt` `default_asset_key_fn` — `meta.dagster.asset_key` 우선)
-- Dagster **서브클래싱 없이 dbt 선언만으로** 연결한다(프로젝트 컨벤션).
+- **`schema`는 적재 쪽 Iceberg 네임스페이스와 반드시 일치**해야 한다(Airflow 적재분은 DAG·`lakehouse/`가 쓰는
+  테이블 식별자 `<namespace>.<table>`의 앞부분). 둘은 함께 바뀐다.
+- Airflow 쪽 lineage는 source가 아니라 **Asset URI**로 잇는다([airflow.md](airflow.md)).
+  기존 `source.yml`에 남은 `meta.dagster.asset_key`는 철거된 Dagster 자산키 매핑이다(소비자 없음).
 
 ## 테스트 (필수)
 
@@ -235,8 +215,8 @@ models:
 
 - **`profiles.yml`에 실재하는 타깃은 2종**이다 — `dev`(기본) · `prod`. **`trino`라는 이름의 타깃은 없다**
   (엔진명이 아니라 환경명으로 적혀 있다).
-- 접속 대상은 env **`TRINO_HOST`·`TRINO_PORT`**(기본 `trino.localtest.me`/`8080`)다. Dagster
-  `TrinoResource`(`common/constants.py`)도 같은 env를 읽는다 — **한 벌로 바꾼다**.
+- 접속 대상은 env **`TRINO_HOST`·`TRINO_PORT`**(기본 `trino.localtest.me`/`8080`)다.
+  (같은 env를 읽던 Dagster `TrinoResource`는 #337로 철거했다.)
 - **`source.yml`에 `database:`를 쓰지 않는다**(dbt-spark 시절 제약이었으나 지금도 불필요) —
   카탈로그는 프로파일 `database: iceberg`가 정한다.
 - `dbt_project.yml`의 `+file_format: iceberg`는 **dbt-trino가 무시**한다. dbt-spark 시절의 필수 설정
@@ -367,7 +347,8 @@ dbt test              # 테스트
 dbt run --target prod # prod 빌드
 ```
 
-> Dagster를 통해 실행할 때는 `dbt_all_job` / 스케줄로 트리거된다 ([dagster.md](dagster.md)).
+> 정기 실행은 Airflow Cosmos DAG가 Asset 갱신으로 트리거한다([airflow.md](airflow.md)).
+> 호스트에서는 `dagster/dockerfile.d/src`에서 `uv run dbt …`로 실행한다(경로 이름은 철거 전 그대로다).
 
 ## 참고
 

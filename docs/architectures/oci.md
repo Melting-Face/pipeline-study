@@ -9,8 +9,8 @@ OCI Always Free A1 + Terraform + k3s로 클라우드에 올리는 경로이고, 
 
 **OCI(Oracle Cloud Infrastructure) Always Free** 등급의 **Ampere A1(ARM64)** 컴퓨트에 **k3s**
 (경량 CDN 인증 Kubernetes 배포판)를 **Terraform + cloud-init**으로 올려, 로컬 kind 재설계를
-**클라우드로 이행**하는 경로다. Dagster는 여전히 **호스트(컨트롤 플레인)**, k3s는 **원격 컴퓨트**다
-([redesign.md](../redesign.md)의 토폴로지 유지).
+**클라우드로 이행**하는 경로다. 설계 당시 Dagster는 **호스트(컨트롤 플레인)**, k3s는 **원격 컴퓨트**였다
+([redesign.md](../redesign.md)의 토폴로지). Dagster는 #337로 철거됐으므로 재개 시 컨트롤 플레인을 다시 정한다.
 
 - **k3s**: 단일 바이너리 K8s. etcd 대신 기본 SQLite, containerd 내장, 인증받은 배포판(CNCF conformant).
   엣지·소규모·홈랩·CI에 적합.
