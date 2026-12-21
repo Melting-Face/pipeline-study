@@ -1,14 +1,14 @@
 # repo 루트 pyproject.toml
 #
 # 역할: 린트·포맷·타입체크 도구(ruff·sqlfluff·mypy) 설정의 단일 출처.
-# 패키징(`[project]`·`[build-system]`)과 Dagster `dg` 설정은
-# `dagster/dockerfile.d/src/pyproject.toml`에 둔다(빌드 컨텍스트라 분리).
+# 호스트 dbt·노트북 환경의 의존성(`[project]`·`[dependency-groups]`)은
+# `dagster/dockerfile.d/src/pyproject.toml`에 둔다(dbt 프로젝트 옆).
 #
 # 도구별 설정 탐색 방식:
 #   - ruff     : 대상 파일에서 상위로 올라가며 `[tool.ruff]`가 있는 pyproject를 탐색 → 루트가 잡힘.
 #   - sqlfluff : 상위 디렉터리의 pyproject를 nested 병합 → 루트 `[tool.sqlfluff.*]` 적용.
 #   - mypy     : 상위 탐색을 하지 않고 CWD의 설정만 읽음 → **repo 루트에서 실행**해야 함.
-#                예) `mypy dagster/dockerfile.d/src/src`
+#                예) `mypy scripts/<파일>.py`
 
 # --- Python 린터/포매터: ruff ---
 [tool.ruff]
@@ -39,7 +39,7 @@ select = [
 # (df 변수명 검사 PD901은 ruff 0.13에서 제거됨 → 별도 ignore 불필요)
 # TRY003: 예외 메시지를 클래스 밖에 인라인 작성 허용 — 파이프라인 디버깅 메시지 가독성 우선
 ignore = ["D100", "D104", "ANN401", "COM812", "COM819", "TRY003"]
-# flake8-type-checking(TC)은 Dagster 런타임 타입 introspection과 충돌해 계속 보류
+# flake8-type-checking(TC)은 보류한다(Dagster 런타임 타입 introspection과 충돌하던 시절의 결정, 재검토 전)
 
 # docstring 컨벤션: Google 스타일
 [tool.ruff.lint.pydocstyle]
@@ -61,15 +61,15 @@ max-complexity = 10
 "scripts/**" = ["C901", "T201"]
 # notebooks/: 탐색용 노트북은 조회 대상(카탈로그·네임스페이스·테이블)을 변수로 바꿔가며 쓰는 게
 # 본질이라 f-string SQL 조립(S608)이 불가피하다. **외부 입력이 아니라 작성자가 직접 쓰는 리터럴**이라
-# 주입 경로가 없다. 실행 경로에 놓이는 코드(defs/·common/·scripts/)에는 면제하지 않는다.
+# 주입 경로가 없다. 실행 경로에 놓이는 코드(scripts/·images/airflow/)에는 면제하지 않는다.
 # T201: 노트북 셀의 출력 수단이 print다.
 # S101·ANN: `**/tests/**`와 **같은 논리**다 — 노트북의 `assert`는 방어 코드가 아니라
 #   **검증 수단**이다(분모 grain·attrition 합산·분할 누수를 조용한 0 대신 에러로 바꾼다).
 #   `-O`로 최적화 실행할 대상이 아니므로 assert가 사라질 경로가 없다.
-#   타입 어노테이션은 탐색 코드에 과하다. 🔴 실행 경로(defs/·common/)에는 면제하지 않는다.
+#   타입 어노테이션은 탐색 코드에 과하다. 🔴 실행 경로(scripts/·images/airflow/)에는 면제하지 않는다.
 "notebooks/**" = ["S608", "T201", "S101", "ANN"]
 # k8s/spark/poc_ingest.py: Spark 드라이버로 제출돼 executor 로그를 stdout으로 내는 잡 스크립트다.
-# Dagster 프로세스가 아니라 컨테이너 안에서 단독 실행되므로 context.log가 없다.
+# 오케스트레이터 프로세스가 아니라 컨테이너 안에서 단독 실행되므로 로거 컨텍스트가 없다.
 "k8s/spark/poc_ingest.py" = ["T201"]
 
 [tool.ruff.format]
@@ -81,7 +81,7 @@ indent-style = "space"
 # 런타임 하한(이미지 베이스 python:3.12)에 맞춘다. pyspark 4.1이 끌어오는 numpy 2.5는
 # Requires-Python >=3.12이고 스텁이 `type` 문을 써서, 3.10 가정이면 numpy 스텁 파싱에서 멈춘다.
 python_version = "3.12"
-ignore_missing_imports = true   # dagster·dbt·pyiceberg 등 외부 스텁 부재 대응
+ignore_missing_imports = true   # dbt·pyiceberg 등 외부 스텁 부재 대응
 warn_unused_ignores = true
 warn_redundant_casts = true
 disallow_untyped_defs = true    # 함수에 타입 강제 (ruff ANN과 짝)

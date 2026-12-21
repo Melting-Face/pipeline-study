@@ -467,7 +467,7 @@ flowchart TB
   **daemon이 떠 있어야** 스케줄·큐가 처리된다.
 - **run 실행 위치**: `DefaultRunLauncher`라 run은 **daemon 컨테이너에서 서브프로세스**로 돈다
   → daemon에 자원을 더 배정한다(compose `deploy.resources`).
-- **코드 로케이션**: 독립 바이너리는 자동발견 대신 [`workspace.yaml`](../../dagster/dockerfile.d/src/workspace.yaml)
+- **코드 로케이션**: 독립 바이너리는 자동발견 대신 [`workspace.yaml`](https://github.com/Melting-Face/pipeline-study/blob/ea3aee9/dagster/dockerfile.d/src/workspace.yaml)
   (`python_module: dagster_project.definitions`)로 명시 로드한다.
 - **manifest 사전생성**: webserver/daemon은 비-dev라 `DbtProject.prepare_if_dev()`가 no-op이므로,
   이미지 빌드(`Dockerfile`)에서 `dbt deps && dbt parse`로 `target/manifest.json`을 미리 만들어

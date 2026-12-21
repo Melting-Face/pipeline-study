@@ -22,7 +22,7 @@ Spark는 대용량 배치 엔진이다.
 - 러너 이미지: [`k8s/spark/Dockerfile.spark-runner`](https://github.com/Melting-Face/pipeline-study/blob/main/k8s/spark/Dockerfile.spark-runner)
 - PoC 매니페스트: [`k8s/spark/sparkapplication-poc.yaml`](https://github.com/Melting-Face/pipeline-study/blob/main/k8s/spark/sparkapplication-poc.yaml) ·
   [`k8s/spark/poc_ingest.py`](https://github.com/Melting-Face/pipeline-study/blob/main/k8s/spark/poc_ingest.py)
-- 트리거: [`defs/poc/resources.py`](https://github.com/Melting-Face/pipeline-study/blob/main/dagster/dockerfile.d/src/src/dagster_project/defs/poc/resources.py)의
+- 트리거: [`defs/poc/resources.py`](https://github.com/Melting-Face/pipeline-study/blob/ea3aee9/dagster/dockerfile.d/src/src/dagster_project/defs/poc/resources.py)의
   `SparkOperatorResource`가 CR을 제출하고 폴링한다.
 - 쓰는 곳: Iceberg 카탈로그 `iceberg`와 S3(SeaweedFS)다. dbt 엔진은 Spark가 아니라 Trino다.
 

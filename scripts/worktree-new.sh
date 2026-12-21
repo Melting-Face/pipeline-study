@@ -124,12 +124,12 @@ for asset in "${LINK_ASSETS[@]}"; do
     log "링크: ${asset} -> ${source_path}"
 done
 
-# 3) Python 환경. **링크하지 않는다** — venv에는 editable 설치
-#    (`_editable_impl_dagster_project.pth`)가 들어 있어 **메인 트리의 소스**를 가리킨다.
-#    링크하면 SQL·문서만 격리되고 파이썬 코드는 메인 트리 것이 도는 **반쪽 격리**가 된다.
-#    (실측 1.2GB — 문서·SQL만 만지는 작업이면 생략하는 편이 옳다.)
+# 3) Python 환경. **링크하지 않는다** — worktree마다 의존성 해석 결과가 달라질 수 있고
+#    (예전에는 editable 설치가 **메인 트리의 소스**를 가리켰다 — Dagster 철거로 패키지는 없어졌다).
+#    링크하면 한 worktree의 `uv sync`가 다른 worktree의 환경까지 바꾼다.
+#    (문서·SQL만 만지는 작업이면 생략하는 편이 옳다.)
 if [ "${WITH_VENV}" = "--venv" ]; then
-    log "uv sync — 약 1.2GB, 수 분 소요"
+    log "uv sync — 수 분 소요"
     (cd "${WORKTREE_DIR}/${SRC_DIR}" && uv sync)
     log "dbt deps"
     (cd "${WORKTREE_DIR}/${SRC_DIR}/dbt_pipelines" && ../.venv/bin/dbt deps)

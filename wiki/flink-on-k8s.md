@@ -48,7 +48,7 @@ SQL ConfigMap 셋(`iceberg-batch-job` · `iceberg-stream-job` · `usgs-water-str
 - 잡 매니페스트: [`k8s/flink/`](https://github.com/Melting-Face/pipeline-study/blob/main/k8s/flink)의 `*-job.yaml` —
   jar가 아니라 SQL을 담은 ConfigMap이고, JobManager 파드 안에서 `sql-client.sh`로 실행한다.
 - 러너 이미지: [`k8s/flink/Dockerfile.flink-runner`](https://github.com/Melting-Face/pipeline-study/blob/main/k8s/flink/Dockerfile.flink-runner)
-- 트리거: [`defs/flink/resources.py`](https://github.com/Melting-Face/pipeline-study/blob/main/dagster/dockerfile.d/src/src/dagster_project/defs/flink/resources.py)의
+- 트리거: [`defs/flink/resources.py`](https://github.com/Melting-Face/pipeline-study/blob/ea3aee9/dagster/dockerfile.d/src/src/dagster_project/defs/flink/resources.py)의
   `FlinkSessionResource`다. 배치 경로에서는 자산이 기동 → `sql-client` 실행 → 회수를 `finally`로 관통한다.
 - 소스는 Iceberg bronze 테이블의 스트리밍 읽기다(Kafka 미도입). 카탈로그는 Spark와 같은 `iceberg`다.
 

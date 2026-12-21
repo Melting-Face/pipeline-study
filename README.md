@@ -86,9 +86,8 @@ kubectl get applications -n argocd        # 전부 Synced · Healthy 면 수렴
 클러스터는 **Terraform 스택 A**, ingress-nginx·ArgoCD는 **스택 B**가 만들고, 오퍼레이터 이하는
 **ArgoCD가 `gitops/charts/`에서 수렴**시킨다(`git push`로 바뀐다). 데이터 층(카탈로그 CNPG·Trino)도
 ArgoCD 앱이고, S3(SeaweedFS)만 스택 A의 컨테이너다 — 절별 전제는 [환경 세팅 「절별 전제」](docs/setup.md#절별-전제).
-Dagster는 클러스터에 배포하지 않고 호스트에서 돌린다.
 
-웹 UI(ArgoCD·Airflow·Trino·Flink·Prometheus·Dagster) 주소와 로그인 방법은
+웹 UI(ArgoCD·Airflow·Trino·Flink·Prometheus) 주소와 로그인 방법은
 [환경 세팅 §3-1 접근 경로](docs/setup.md#3-1-접근-경로)에 모아 두었다.
 
 > 이 프로젝트의 로컬 컨테이너 런타임은 `podman`이다. 문서에 남아 있는
@@ -119,7 +118,7 @@ uv run dbt build --project-dir dbt_pipelines --profiles-dir dbt_pipelines
 
 ### 노트북과 분석
 
-탐색은 Dagster와 같은 가상환경의 Jupyter Lab을 사용한다. 실행법은
+탐색은 dbt CLI와 같은 가상환경의 Jupyter Lab을 사용한다. 실행법은
 [노트북 안내](notebooks/README.md), 결론 수치와 리포트 규칙은
 [분석 컨벤션](docs/conventions/analysis.md)이 정본이다.
 
@@ -136,10 +135,6 @@ uv run --group notebook jupyter lab --port 8889 --notebook-dir ../../../notebook
 ```shell
 pre-commit run --all-files
 bash images/airflow/tests/lib.test.sh       # Airflow lakehouse 패키지 단위 테스트(접속 없음, CI 필수 체크)
-
-cd dagster/dockerfile.d/src                  # 이하 Dagster 정의 검사(철거 대상)
-DAGSTER_HOME="$(mktemp -d)" uv run --env-file ../../../.env dg check defs   # .env 필요
-uv run pytest
 ```
 
 테스트 계층과 각 성공 신호가 보증하는 범위는 [테스트 규약](docs/test.md)에 있다.

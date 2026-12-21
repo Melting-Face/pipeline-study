@@ -56,7 +56,7 @@ dbt_all_schedule = dg.ScheduleDefinition(
 )
 ```
 
-> [`defs/automation.py`](../../dagster/dockerfile.d/src/src/dagster_project/defs/automation.py)의
+> [`defs/automation.py`](https://github.com/Melting-Face/pipeline-study/blob/ea3aee9/dagster/dockerfile.d/src/src/dagster_project/defs/automation.py)의
 > `dbt_all_schedule`에 `execution_timezone="Asia/Seoul"`를 적용했다. 신규 스케줄도 동일하게 명시한다.
 
 ### 3. 컨테이너에 `TZ=Asia/Seoul` 주입
