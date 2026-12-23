@@ -5,7 +5,7 @@
 
 | 스펙 | 타입 | 무엇을 그리는가 |
 |---|---|---|
-| [`lakehouse-pipeline.dataflow.json`](lakehouse-pipeline.dataflow.json) | `dataflow` | **철거 대상(Dagster)** — 원천 → S3 착지 → 적재 경로 → Iceberg bronze → dbt silver·Flink |
+| [`lakehouse-pipeline.dataflow.json`](lakehouse-pipeline.dataflow.json) | `dataflow` | **철거된 Dagster 경로(#337, 그림은 갱신 전)** — 원천 → S3 착지 → 적재 경로 → Iceberg bronze → dbt silver·Flink |
 | [`local-k8s.architecture.json`](local-k8s.architecture.json) | `architecture` | kind on Podman 런타임 배치 — Airflow·Trino, 노출 경로와 Iceberg JDBC 카탈로그 공유 |
 | [`agent-orchestration.workflow.json`](agent-orchestration.workflow.json) | `workflow` (schema v2) | supervisor → 워커 → 게이트 2단 → 저널 |
 
@@ -61,10 +61,10 @@ D3의 워커·가드 노드.
 | 조건 | 갱신 대상 |
 |---|---|
 | `dagster/dockerfile.d/src/dbt_pipelines/models/mimic_iv/**` 의 모델이 늘거나 줄 때 | D1 `dbt silver` 수치 |
-| 동결 데이터셋의 범주가 바뀌거나 Dagster 정의가 철거될 때(#337) | D1 전체(제목·「선언된 공백」 카드) |
+| 동결 데이터셋의 범주가 바뀔 때 · **지금 미반영**: Dagster 정의 철거(#337) | D1 전체(제목·「선언된 공백」 카드) |
 | `.claude/agents/*.md` 가 늘거나 줄 때 | D3 워커 노드 |
 | `scripts/*_guard.py` 또는 `.claude/settings.json` 의 `hooks` 배선이 바뀔 때 | D3 가드 노드 |
-| `gitops/apps/*` 앱이 늘거나 줄 때, 또는 Dagster·SeaweedFS의 배치가 바뀔 때 | D2 컴포넌트·「노출과 소유권」·「그리지 않는 것」 카드 |
+| `gitops/apps/*` 앱이 늘거나 줄 때, 또는 SeaweedFS의 배치가 바뀔 때(Dagster 철거 #337은 미반영) | D2 컴포넌트·「노출과 소유권」·「그리지 않는 것」 카드 |
 | `gitops/charts/catalog-postgres/templates/cluster.yaml` 의 `spec.plugins` 주석이 풀릴 때 | D2 「이 그림이 그리지 않는 것」 카드 |
 
 ⚠️ 아래 두 행은 **미해소 항목의 해소 트리거**다. 같은 실태가 [`docs/security.md`](../../security.md)·

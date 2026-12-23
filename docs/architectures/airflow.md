@@ -3,9 +3,8 @@
 ## 이 프로젝트에서의 역할
 
 클러스터 안 오케스트레이터 — 보안 데이터셋의 적재·dbt 변환·알림 발신을 실행한다.
-Dagster는 클러스터에 배포하지 않아 정기 실행 주체가 없다. 클러스터에 상주하는 Airflow가 그 자리를 맡고,
-**새 데이터셋은 Airflow 전용**이다(Dagster 정의·패리티 테스트 없음). 환율·시세·원화 종가 DAG는 Dagster에서
-이관한 것으로, 지금은 동결 데이터셋이다([데이터셋 허브](../dataset_schema.md)).
+유일한 오케스트레이터다 — 호스트 Dagster는 클러스터에 정기 실행 주체를 두지 못했고 #337로 철거했다.
+환율·시세·원화 종가 DAG는 Dagster에서 이관한 것으로, 지금은 동결 데이터셋이다([데이터셋 허브](../dataset_schema.md)).
 
 ## 어떻게 도나
 
@@ -25,7 +24,7 @@ Dagster는 클러스터에 배포하지 않아 정기 실행 주체가 없다. �
   - `alerts_digest.py`(매일 08:30 KST) · `alerts_kev.py`(gold Asset 갱신 시) — gold를 읽어 Discord로 보내고
     `alerts.discord_sends`에 기록한다. Pool `discord_webhook`(slots 1). 발신 통제의 정본은 [`../risk.md`](../risk.md) §4 예외 ②
   - `github_trending.py` — raw JSON 수집, `hello.py` — 수동 트리거 전용 확인용
-- 로직: `images/airflow/dags/lakehouse/` — Airflow를 import하지 않는 순수 패키지(Dagster의 `common/`에 대응).
+- 로직: `images/airflow/dags/lakehouse/` — Airflow를 import하지 않는 순수 패키지(철거된 Dagster `common/`에서 이식).
   단위 테스트는 `images/airflow/tests/lib/`(`lib.test.sh`, PR CI 필수 체크).
   **새 데이터셋의 적재 템플릿**이 여기다 — 원천을 S3 raw 스냅샷으로 먼저 착지시키고(`s3raw`) bronze 태스크가 읽는다.
   bronze 테이블 1개 = Asset 1개이고, 매시 DAG의 무변경 스킵은 raw 착지가 아니라 **테이블 쪽 마커**로 판정한다
@@ -34,13 +33,13 @@ Dagster는 클러스터에 배포하지 않아 정기 실행 주체가 없다. �
   `gitops/charts/airflow/values.yaml`이 Secret을 env로 주입한다(S3·Iceberg 카탈로그·Polygon·NVD `nvd_api`·Discord).
   Pool은 같은 values의 `pools:`를 PostSync Job이 `airflow pools set`으로 반영한다(upsert — 삭제는 수동).
 - UI는 `airflow.localtest.me`(ingress-nginx). 주소·로그인은 [환경 세팅 §3-1](../setup.md#3-1-접근-경로).
-- 이관 규칙(Dagster 개념 대응·일시정지·동시성·검증)은 [Airflow 컨벤션](../conventions/airflow.md)이 정본이다.
+- DAG 규칙(일시정지·동시성·검증, 이관 당시의 Dagster 개념 대응)은 [Airflow 컨벤션](../conventions/airflow.md)이 정본이다.
 
 ## 개요
 
 Airflow는 **태스크 DAG 중심 워크플로 오케스트레이터**다. Python으로 DAG를 정의하고,
 scheduler가 스케줄·의존에 따라 태스크를 executor에 넘긴다. Airflow 3에서는 **Asset**을 outlet으로 갱신하고
-그 Asset으로 다른 DAG를 스케줄할 수 있어, Dagster의 자산 계보를 옮겨 담을 수 있다.
+그 Asset으로 다른 DAG를 스케줄할 수 있어, Dagster의 자산 계보를 옮겨 담을 수 있었다.
 
 ## 왜 이걸 골랐나 — ✅ 채택
 
@@ -48,8 +47,9 @@ scheduler가 스케줄·의존에 따라 태스크를 executor에 넘긴다. Air
 「결정 요약」과 [원화 종가 Airflow 이관 설계](../superpowers/specs/2026-10-24-airflow-us-equity-krw-design.md)
 「Context」다.
 
-- **클러스터 안 정기 실행 주체** — Dagster는 클러스터에 배포하지 않으므로(D6) 정기 실행 주체가 없었다.
-  원화 종가 파이프라인을 Airflow로 옮겨 매일 자동 실행하는 것이 Dagster를 대체하는 첫걸음이다(사용자 결정).
+- **클러스터 안 정기 실행 주체** — Dagster는 클러스터에 배포하지 않았으므로(D6) 정기 실행 주체가 없었다.
+  원화 종가 파이프라인을 Airflow로 옮겨 매일 자동 실행하는 것이 Dagster를 대체하는 첫걸음이었다(사용자 결정).
+  대체는 #337의 Dagster 철거로 끝났다.
 - **umbrella 차트** — umbrella 앱은 `gitops/charts/<앱>` 한 모양이다(설계 A1). upstream 예외는 `trino`다
   — `gitops/apps/*/config.yaml`의 `source.type`.
 - **Executor `CeleryExecutor,KubernetesExecutor`**, Celery가 기본 — 사용자 결정. worker는 replicas 1이고

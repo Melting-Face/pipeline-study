@@ -25,7 +25,7 @@
 | 기술 | 역할 한 줄 | 상세 |
 | --- | --- | --- |
 | Airflow | 클러스터 안 오케스트레이터 — 보안 데이터셋의 적재·dbt 변환·알림 발신을 실행한다 | [airflow](docs/architectures/airflow.md) |
-| Dagster | 호스트에서 도는 오케스트레이터 — 동결 데이터셋의 적재·dbt 자산과 Iceberg 유지보수 잡을 정의한다 | [dagster](docs/architectures/dagster.md) |
+| Dagster | 철거됨(#337) — 마지막 판본은 커밋 `ea3aee9` | [dagster](docs/architectures/dagster.md) |
 | dbt · Trino | silver/gold 변환 — dbt가 k8s Trino에서 SQL을 실행하고, Trino는 Iceberg 유지보수도 맡는다 | [trino](docs/architectures/trino.md) |
 | Iceberg · CNPG | 테이블 포맷과 JDBC 카탈로그 — 모든 엔진이 카탈로그 `iceberg` 하나를 공유한다 | [cnpg](docs/conventions/k8s/cnpg.md) |
 | SeaweedFS | S3 호환 오브젝트 스토리지 — 클러스터 밖 컨테이너(Terraform 스택 A) | [storage](docs/architectures/storage.md) |
@@ -40,7 +40,7 @@
 
 - 데이터셋 축을 보안·DB로 좁히고 그 밖의 데이터셋은 지우지 않고 동결했다 —
   [데이터셋 허브 「데이터셋 축 결정」](docs/dataset_schema.md#데이터셋-축-결정)
-- 오케스트레이터는 클러스터 안 Airflow로 모으고 호스트 Dagster는 철거한다 — Dagster는 클러스터에 정기 실행 주체를
+- 오케스트레이터는 클러스터 안 Airflow로 모으고 호스트 Dagster는 철거했다 — Dagster는 클러스터에 정기 실행 주체를
   두지 못했다 — [Airflow 「왜 이걸 골랐나」](docs/architectures/airflow.md) · [#337](https://github.com/Melting-Face/pipeline-study/issues/337)
 - Trino 제거 결정을 번복하고 dbt 엔진으로 유지했다 — [재설계 「Trino 제거 결정 번복」](docs/redesign.md#trino-제거-결정-번복)
 - S3를 클러스터 밖에 뒀다 — 재생성 때 레이크가 같이 사라지지 않게 — [재설계 「그 외 결정」](docs/redesign.md#그-외-결정)
@@ -56,7 +56,7 @@
 
 ## 빠른 시작
 
-> **환경 등급**: 이 저장소의 클러스터(kind on Podman, macOS)와 compose 스택은 **dev(개발·검증) 환경**이다.
+> **환경 등급**: 이 저장소의 클러스터(kind on Podman, macOS)와 스택 A 컨테이너는 **dev(개발·검증) 환경**이다.
 > 운영(prod) 환경이 아니며, 운영 배포 대상은 아직 없다([OCI k3s](docs/architectures/oci.md)는 보류).
 
 **전제**([환경 세팅 「검증 환경」](docs/setup.md#검증-환경)):
@@ -99,7 +99,7 @@ ArgoCD 앱이고, S3(SeaweedFS)만 스택 A의 컨테이너다 — 절별 전제
 
 | 축 | 하는 일 | 규칙 정본 |
 | --- | --- | --- |
-| 파이프라인 | raw 착지 → Iceberg 적재, dbt 변환, 오케스트레이션 | [Airflow](docs/conventions/airflow.md) · [dbt](docs/conventions/dbt.md) · 철거 대상 [Dagster](docs/conventions/dagster.md) |
+| 파이프라인 | raw 착지 → Iceberg 적재, dbt 변환, 오케스트레이션 | [Airflow](docs/conventions/airflow.md) · [dbt](docs/conventions/dbt.md) · 철거 기록 [Dagster](docs/conventions/dagster.md) |
 | 분석 | gold 지표·코호트, 노트북 탐색, 리포트 | [분석](docs/conventions/analysis.md) |
 
 데이터셋과 분석 질문은 [데이터셋 허브](docs/dataset_schema.md), 전체 구성과
@@ -149,7 +149,7 @@ bash images/airflow/tests/lib.test.sh       # Airflow lakehouse 패키지 단위
 | 둘러보기 | [데이터셋 허브](docs/dataset_schema.md) | 데이터셋 축 결정, 데이터셋별 용도·상태·도달 계층 |
 | 따라 하기 | [환경 세팅](docs/setup.md) | 최초 설치, 기동·접속·회수, 자주 만나는 함정 |
 | 따라 하기 | [운영](docs/operations.md) | 환경변수 전파, 보존 정책, 운영 절차 |
-| 기여자·에이전트용 규칙 | [코딩 컨벤션](docs/conventions/README.md) | Python·Airflow·Dagster·dbt·Docker·Kubernetes·Terraform 규칙 |
+| 기여자·에이전트용 규칙 | [코딩 컨벤션](docs/conventions/README.md) | Python·Airflow·dbt·Docker·Kubernetes·Terraform 규칙(Dagster는 철거 기록) |
 | 기여자·에이전트용 규칙 | [보안·거버넌스](docs/security.md) | 원천 데이터·비밀정보·DUA·공개 통제 |
 | 기여자·에이전트용 규칙 | [참고 문서](docs/references.md) | 설계와 규칙이 근거로 삼는 외부 1차 문서 |
 | 결정 기록 | [재설계](docs/redesign.md) | Kubernetes 단일 플랫폼 목표와 단계별 게이트 |

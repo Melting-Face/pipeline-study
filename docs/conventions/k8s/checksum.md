@@ -94,9 +94,10 @@ S3A용 `software.amazon.awssdk:bundle`과 함께 실으면 **같은 패키지가
 
 | 위치 | 주입 형태 |
 | --- | --- |
-| `compose.yml` | 공용 앵커 `x-dagster-common`의 env |
 | `.env.example` | 호스트 실행·외부 도구용 기본값 |
-| `dagster_project/common/constants.py` | `os.environ.setdefault` — 환경 누락 시 조용한 손상 방지 |
+| `notebooks/00-lakehouse-connect.ipynb` | `os.environ.setdefault` — `SqlCatalog` 생성 **전에**, 환경 누락 시 조용한 손상 방지 |
+| `gitops/charts/airflow/values.yaml` | Airflow 컨테이너·K8s 태스크 파드 env |
+| `k8s/kafka/kafka-connect.yaml` | Connect 파드 env |
 | `k8s/spark/sparkapplication-poc.yaml` | `driverEnv` + `executorEnv` **양쪽** |
 | `k8s/flink/flinkdeployment-session.yaml` | `podTemplate` env — **JM·TM 양쪽** |
 | `k8s/catalog-pg-backup.yaml` | barman 사이드카 env |

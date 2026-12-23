@@ -58,85 +58,42 @@
 - 실행형 유틸리티(`scripts/`)는 **호이스팅은 적용**(선언은 상단·진입은 하단), **캡슐화·함수화는 최소화**한다
   → 클래스 없이, 보조 함수로 쪼개지 않고 **하나의 `main()`** 에서 위→아래로 실행한다.
 - 이유: **가독성 / Locality of Behaviour** — 스크립트는 재사용 단위가 아니라 **실행 순서 = 읽는 순서**가 명확할 때 최선.
-  단, **Rule of Three(3회 이상 반복)** 는 유효하며, 라이브러리·에셋 코드(`common/`·`defs/`)에는
+  단, **Rule of Three(3회 이상 반복)** 는 유효하며, 라이브러리 코드(`lakehouse/`)에는
   적용하지 않는다(관심사 분리·명시적 함수 유지).
 - 외부 의존성은 **PEP 723 인라인 메타데이터**로 선언하고 `uv run <script>.py`로 실행한다.
   `scripts/**`는 ruff **C901 면제**.
 
-## Dagster 코딩 컨벤션
+## Airflow 컨벤션
 
-### 에셋 생성은 클래스화를 지양한다
-
-- Dagster 에셋은 **함수 + 데코레이터**(`@asset`, `@multi_asset`, `@dbt_assets`)로 정의한다.
-  클래스 기반 정의나 커스터마이징을 위한 **불필요한 서브클래싱은 지양**한다.
-- 커스터마이징이 필요하면 **선언적 설정**(데코레이터 인자, 메타데이터, dbt config 등)을 우선한다.
-  - 예: dbt 에셋의 group은 `DagsterDbtTranslator` 서브클래스 대신
-    dbt 모델/프로젝트의 config(`meta.dagster.group` 또는 `+group`)로 선언한다.
-- 이유: 가독성·테스트 용이성·낮은 결합도. 함수형 정의가 Dagster의 권장 패턴이며 보일러플레이트가 적다.
-
-### 각 에셋은 명시적으로 분리 정의한다
-
-- 에셋은 **팩토리로 동적 생성하지 않고** 각각 `@asset` 함수로 **명시적으로 정의**한다.
-  → 에셋 이름으로 바로 검색/점프(탐색성), per-asset 커스터마이징(deps·partition·description·automation)이 자연스럽다.
-- 공통 처리 로직은 일반 함수(`common.helper`)로 분리해 재사용하되(DRY), **에셋 정의 자체는 분리·명시**한다.
-- 에셋은 **데이터셋별 서브프로젝트 단위로 분리 관리**한다(`defs/<dataset>/assets.py`).
-- **`@dg.definitions`는 `@asset`이 있는 모듈에 두지 않는다** — 같이 두면 그 반환값이 모듈 정의를 대체해
-  **모듈 스코프 `@asset`이 조용히 누락**된다. 리소스 등록은 `resources.py`처럼 자산 없는 모듈에 두고,
-  정의 추가 후 `dg check defs`로 자산 수를 확인한다. 상세 [`docs/conventions/dagster.md`](docs/conventions/dagster.md).
-
-### Airflow 이관은 Dagster 구조를 1:1로 옮긴다
-
-- bronze 테이블 1개 = Asset 1개 = DAG 1개, 로직은 `images/airflow/dags/lakehouse/`(Airflow 비의존)·DAG는 배선.
-  Dagster에 남는 쪽과 **두 벌 공존**은 패리티 테스트로 막는다. Pool은 umbrella 차트 Job으로 선언한다.
+- **적재는 Airflow만 한다** — Dagster는 철거됐다(#337, 기록 [`docs/conventions/dagster.md`](docs/conventions/dagster.md)).
+  bronze 테이블 1개 = Asset 1개 = DAG 1개, 로직은 `images/airflow/dags/lakehouse/`(Airflow 비의존)·DAG는 배선.
+  Asset URI는 `lakehouse/assets.py` 한 곳. Pool은 umbrella 차트 Job으로 선언한다.
   **새** 매시 DAG는 무변경 스킵을 **테이블 쪽 마커**(원천 digest → 스냅샷 속성)로 판정한다 — raw 착지 스킵은
-  판정이 아니다(`nvd_kev` 유지 사유는 airflow.md §3).
+  판정이 아니다(`nvd_kev` 유지 사유는 airflow.md §3). 이관된 테이블의 스키마는 `test_parity.py`가 리터럴로 고정한다.
   상세 [`docs/conventions/airflow.md`](docs/conventions/airflow.md).
-- **새 데이터셋은 Airflow 전용**(Dagster·패리티 테스트 없음).
 
 ## 프로젝트 구조 컨벤션
 
-### 공통 라이브러리(`common/`) + 자동발견 정의(`defs/`)
+### 적재 로직(`lakehouse/`) + DAG 배선 + dbt 프로젝트
 
-- **공통 재사용 로직**은 `dagster_project/common/`에 둔다(데이터셋 무관 공통 라이브러리, `defs/` 밖).
-  실경로 접두는 `dagster/dockerfile.d/src/src/`다.
-  - `constants.py` — 공통 상수/기본값(S3 파라미터 포함)
-  - `helper.py` — 적재 헬퍼(`read_csv_gz_table` 일반 / `load_heavy_csv_gz_to_iceberg` 대용량)
-  - `dbt.py` — 공유 dbt 설정(`DbtProject`·`build_dbt_resource`); 단일 dbt 프로젝트를 데이터셋 subproject가 공유
-  - `trino.py` — Trino 접속 리소스(`TrinoResource`); Iceberg 유지보수 프로시저 실행(k8s Trino)
-  - `fetch.py`(외부 → S3 `raw/`)·`physionet.py`·`polygon.py`·`fred.py` — 원천 접속 리소스
-- **정의는 모두 `dagster_project/defs/` 하위**에 두고 `load_defs`가 재귀 자동발견한다.
-  - **데이터셋별 서브프로젝트** `defs/<dataset>/`에 **정의만** 둔다.
-    - `constants.py` — 데이터셋 전용 `NAMESPACE`·`GROUP_NAME`·`SOURCE_BASE`
-    - `assets.py` — 테이블별 **명시적 `@asset`**(bronze 적재; 모듈 스코프라 자동 수집)
-    - `dbt_assets.py` — 데이터셋 dbt 모델 소유(`@dbt_assets(select="fqn:<dataset>", project=dbt_project)`)
-  - `defs/resources.py` — 공유 리소스(S3·dbt·IO 매니저·테이블 바인딩)를 `@dg.definitions`로 제공.
-    Iceberg 카탈로그 설정(`IcebergCatalogConfig`)은 별도 빌더 없이 **각 리소스에 인라인**해
-    한 파일에서 전체를 파악한다(적은 파일로 파악).
-  - `defs/automation.py`·`maintenance.py` — 잡·스케줄(모듈 스코프라 자동 수집)
-- **wiring은 최상위 `definitions.py` 한 곳**에서 `defs = load_defs(dagster_project.defs)`로
-  자동발견 결과를 **단일 `Definitions`**로 합친다(중간 definitions 레이어 없음, 모듈 스코프 `Definitions` 1개).
+- **적재 로직**은 `images/airflow/dags/lakehouse/`(Airflow를 import하지 않는 순수 패키지)에 두고 호스트 venv에서
+  인프라 없이 단위 테스트한다(`images/airflow/tests/lib.test.sh`).
+  **DAG 모듈**(`images/airflow/dags/*.py`)은 배선만 한다.
+- **dbt 프로젝트**는 `dagster/dockerfile.d/src/dbt_pipelines/`다(디렉터리 이름은 Dagster 시절의 이력).
+  호스트 도구 환경은 같은 디렉터리의 `pyproject.toml`(`dbt-workbench`)이고, Airflow 이미지는 이 프로젝트를
+  이름 붙은 빌드 컨텍스트 `dbt`로 받는다.
 
-### S3 → Iceberg 적재 (리소스 기반, 2경로)
+### S3 → Iceberg 적재
 
-- **원천 획득은 적재의 앞 단계**다 — `defs/<dataset>/raw_assets.py`가 PhysioNet에서 인증 세션으로
-  받아 `raw/`에 놓고, 적재 자산이 `deps`로 잇는다. **`deps`에 문자열을 쓰지 않는다** — 오타가
-  에러가 아니라 **암묵적 external asset**이 돼 `dg check`를 통과한다(확인은 자산 수가 아니라
-  **고아 0건**). 멱등은 사이드카 `<key>.sha256` ↔ 상류 `SHA256SUMS.txt`이고 **쓰기 순서는
-  데이터→사이드카**다(역순이면 깨진 객체를 영영 스킵). 인증 방식이 **미확인**이라 켜기 전
-  `physionet_access_probe.py`를 통과시킨다 — 핵심은 **음성 대조**다(공개 파일이면 200은 무의미).
-- S3/Iceberg 연결은 **Dagster 리소스로 관리**한다: `dagster-aws` `S3Resource` +
-  `dagster-iceberg`(IO 매니저·`IcebergTableResource`). 연결을 자산이 아닌 리소스에 둔다.
-- **일반(부하 없는) 파일**: 자산이 `pa.Table` 반환 → **dagster-iceberg IO 매니저**가 자동 create+적재.
-- **대용량 파일(예: 3.3GB)**: boto3 스트리밍 + **청크 append**(`load_heavy_csv_gz_to_iceberg`,
-  IO 매니저 미사용 — 전량 메모리 적재 금지). 대상 테이블용 `IcebergTableResource`는
-  `defs/resources.py`에 추가한다.
+- **원천 획득은 적재의 앞 단계**다 — raw 스냅샷 원천은 「raw 착지 → bronze 적재」 2태스크로 나눈다.
+  멱등은 사이드카 `<key>.sha256`이고 **쓰기 순서는 데이터→사이드카**다(역순이면 깨진 객체를 영영 스킵 —
+  `lakehouse/s3raw.py`). PhysioNet 수집은 Dagster와 함께 철거됐고 접근 프로브 `physionet_access_probe.py`가
+  남았다 — 핵심은 **음성 대조**다(공개 파일이면 200은 무의미).
 - **메타스토어를 두지 않는다**: Trino와 동일한 Iceberg JDBC 카탈로그를 재사용한다.
-- **dbt 미생성 테이블(=Dagster 적재분)은 dbt `source()`로 참조**한다. source는 데이터셋별
-  `models/<dataset>/source.yml`에 두고 `meta.dagster.asset_key`로 Dagster 자산키와 매핑해 lineage를
-  연결한다. 메달리온 레이어는 스키마 접두어가 아닌 **kind(Dagster)/tag(dbt)** 로 표기한다.
-  상세 [`docs/conventions/dbt.md`](docs/conventions/dbt.md).
-- **`@dbt_assets` 셀렉터는 `select="fqn:<dataset>"`** 를 쓴다(`project=dbt_project` 동반).
-  `path:models/<dataset>`는 cwd 글롭이라 정의 로드 시 모델이 수집되지 않는다(잠복 버그).
+- **dbt 미생성 테이블(=Airflow 적재분)은 dbt `source()`로 참조**한다. source는 데이터셋별
+  `models/<dataset>/source.yml`에 두고 「적재 소유자: Airflow DAG」 주석을 단다. 메달리온 레이어는 스키마 접두어가
+  아닌 **tag(dbt)** 로 표기한다. 상세 [`docs/conventions/dbt.md`](docs/conventions/dbt.md).
+- 🔴 **Cosmos `fqn:`은 완전 일치**다(dbt는 접두 일치) — 디렉터리 단위 선택은 `path:models/<dataset>`를 쓴다.
 - **어댑터 방언은 매크로로 흡수**한다(`trino__`·`spark__` 공존) — 엔진 리터럴을 직접 쓰지 않는다.
   **의미론이 같으면 dbt 내장**(`{{ dbt.dateadd(...) }}`), **갈리거나 내장이 없으면 프로젝트 dispatch 매크로**
   (`macros/cross_engine.sql`의 `elapsed`·`unnest_array`, `default__`에 `raise_compiler_error`).
@@ -156,16 +113,10 @@
   매크로가 엔진별로 같은 값을 내는지는 보지 않는다. **`dialect = "trino"`**(기본 타깃과 일치)의 파싱 통과도
   "구문이 파서에 맞았다"이지 "Spark 시절과 같은 값"이 아니다. trino의 RF01은 ROW 필드 접근을 오탐해
   그 줄에만 사유와 함께 `noqa`를 단다.
-  **`library_path`는 CWD 기준**이라 `mypy`와 마찬가지로 **repo 루트에서 실행**해야 한다.
+  **`library_path`는 CWD 기준**이라 **repo 루트에서 실행**해야 한다.
   상세 [`docs/conventions/dbt.md`](docs/conventions/dbt.md) §templater.
 - **데이터셋 축(보안·DB)·상태·원천 스키마**는 허브 [`docs/dataset_schema.md`](docs/dataset_schema.md) 참고.
 - 자세한 흐름·사용법은 [`docs/architectures/overview.md`](docs/architectures/overview.md) 참고.
-
-### 머티리얼라이즈 메타데이터를 남긴다
-
-- 적재/변환 에셋은 관측 메타데이터(행 수·미리보기 등)를 남긴다.
-  일반 경로(`pa.Table` 반환)는 `context.add_output_metadata(...)`, 대용량 경로는
-  `MaterializeResult(metadata=...)`. 상세 [`docs/conventions/dagster.md`](docs/conventions/dagster.md).
 
 ## 분석 컨벤션
 
@@ -174,8 +125,8 @@
 - **분석은 3층으로 나눈다** — **gold 모델**(`tags=['gold']`, 재현 가능한 지표·코호트) /
   **노트북**(`notebooks/`, 탐색 전용) / **리포트**(`docs/analyses/<NN>-<slug>.md`, 결론).
   같은 조회를 **3회 이상** 하거나 리포트가 인용하면 **gold로 승격**한다(Rule of Three).
-- **정의는 노트북에 두지 않는다** — 단일 출처는 `defs/`·`models/`다. 노트북에서 검증한 로직은
-  모델·에셋으로 옮긴 뒤 노트북을 지운다. 노트북은 **위→아래 1회 실행으로 재현**돼야 한다.
+- **정의는 노트북에 두지 않는다** — 단일 출처는 `lakehouse/`·`models/`다. 노트북에서 검증한 로직은
+  모델·적재 로직으로 옮긴 뒤 노트북을 지운다. 노트북은 **위→아래 1회 실행으로 재현**돼야 한다.
 - **결론에 쓰는 수치는 gold/dbt 모델을 경유**한다(임시 SQL 결과를 리포트에 옮기지 않는다).
   코호트는 **attrition**(제외 조건별 행 수 감소)을, 결측·이상치는 처리 방법을 남긴다.
   **수치에는 산출 엔진을 병기**한다 — 같은 SQL이 엔진에 따라 값이 갈린 사례가 있다(`dbt.datediff`).
@@ -184,13 +135,14 @@
 
 ## 테스트 컨벤션
 
-- 테스트는 **계층별 우선순위**로 채운다: dbt 스키마 테스트 → 통합·스모크(`dg check`·`dbt build`)
-  → dbt 단위 테스트 → Dagster 에셋 pytest → dbt singular → **분석 재현성**(노트북 실행·리포트 수치 재현).
+- 테스트는 **계층별 우선순위**로 채운다: dbt 스키마 테스트 → 통합·스모크(`dag-import.test.sh`·`dbt build`)
+  → dbt 단위 테스트 → `lakehouse` 단위 테스트 → dbt singular → **분석 재현성**(노트북 실행·리포트 수치 재현).
   **비용 대비 회귀 방어가 큰 순서**.
 - **분석 재현성만 실인프라에 붙는다**(의도된 예외) — 접속·권한·데이터 존재가 검증 대상이라
   상시 CI 게이트가 아닌 **분석 산출물 공유 직전의 수동 관문**으로 쓴다. `nbconvert` 실행 산출물과
   `.ipynb_checkpoints/`는 조회 결과를 박제하므로 **검증 직후 삭제**한다.
-- dbt 테스트는 모델 옆 `schema.yml`(`data_tests:`/`unit_tests:`), Dagster 테스트는 `src/tests/`(`pytest`).
+- dbt 테스트는 모델 옆 `schema.yml`(`data_tests:`/`unit_tests:`), `lakehouse` 테스트는 `images/airflow/tests/lib/`
+  (`lib.test.sh` — CI lint 잡에서 돈다).
   **단위 테스트는 실인프라(SeaweedFS·Trino) 미접속**(격리·재현). 상세·예시는 [`docs/test.md`](docs/test.md).
 - **품질 *차원*과 실패 시 등급은 테스트 계층과 다른 축이다** — `test.md`는 *어떻게 테스트하나*,
   [`data-quality.md`](docs/conventions/data-quality.md)는 *무엇을 품질로 보고 깨지면 무엇을 하나*를 갖는다.
@@ -201,28 +153,21 @@
 ## 타임존 정책
 
 - **저장은 UTC**(Iceberg·Postgres), **표시·스케줄은 KST**(`Asia/Seoul`).
-- `datetime`은 tz-aware(`tz=timezone.utc`)로 생성(ruff `DTZ`), 스케줄은 `execution_timezone="Asia/Seoul"` 명시,
-  컨테이너는 `TZ=Asia/Seoul`. 상세 [`docs/conventions/timezone.md`](docs/conventions/timezone.md).
+- `datetime`은 tz-aware(`tz=timezone.utc`)로 생성(ruff `DTZ`), 스케줄 타임존을 **명시**한다(timetable `timezone=`
+  또는 tz-aware `start_date`. 파티션 키가 API 날짜로 나가면 UTC — 의도된 예외). 상세 [`docs/conventions/timezone.md`](docs/conventions/timezone.md).
 
 ## 운영 (operations)
 
 ### 런타임 구성 · 관측
 
-- **환경변수는 참조로 주입**(`dg.EnvVar`/`os.environ`), 하드코딩 금지. 추가 시
-  `.env`→`compose.yml`(공용 앵커 `x-dagster-common`)→코드 **전파 체인**을 확인한다.
+- **환경변수는 참조로 주입**(Airflow Connection·Secret·`os.environ`), 하드코딩 금지. 추가 시
+  `.env`→`scripts/k8s-secrets.sh`(Secret)→차트 values(파드 env·Connection)→코드 **전파 체인**을 확인한다.
   **접속 대상을 바꾸는 값은 한 벌로 묶어 바꾼다** — 키가 어긋나면 **나열은 되고 `load_table`에서
   `ACCESS_DENIED`** 로 죽는다(부분 성공). S3 키는 `ICEBERG_S3_ACCESS_KEY`/`_SECRET_KEY`가 단일 출처
   (스택 A `TF_VAR_s3_*`·Secret `lakehouse-creds`와 한 벌), 미설정 시 `AWS_*`로 폴백한다.
   Iceberg snapshot·로그 보존 정책 포함 [`docs/operations.md`](docs/operations.md).
-- **Docker/Compose 규칙**: 로깅·env YAML 앵커, 이미지 `latest` 금지, healthcheck + `depends_on`,
-  전 서비스 `deploy.resources` 명시. **옵션 기능은 `profiles`로 분리**(뼈대는 profile
-  없이 항상 실행, `--profile <name>`으로 opt-in) — `host-dagster`·`legacy-meta`.
-  **뼈대(core)는 이제 비었다** — 전부 opt-in이다.
-  **`profiles`는 "제거 예정"의 중간 단계로도 쓴다**("중단"과 "삭제"의 분리: 자원은 즉시 회수,
-  롤백 비용 0 — compose `trino`가 그 사례였고 철거됐다).
-  **의존받는 서비스는 의존하는 쪽의 profile을 전부 물려받는다** — `postgres`가 `host-dagster`를
-  더해 2개인 이유다(빠뜨리면 그 profile만 켤 때 의존 비활성으로 깨진다).
-  바꾼 뒤 **`docker compose --profile <p> config --services`로 profile별 확인**한다(기동 없이 수초).
+- **Docker 규칙**: 이미지 `latest` 금지(태그 고정), Dockerfile은 `hadolint`. **compose는 철거됐다**(#337) —
+  「중단」과 「삭제」를 나눠 자원을 먼저 회수하던 `profiles` 규칙은 이력으로 남는다.
   상세 [`docs/conventions/docker.md`](docs/conventions/docker.md).
 - **관측·모니터링**: 서비스를 추가할 때 관측 경로(healthcheck/probe·로그·메트릭)를 **무엇을 두고 무엇을
   안 두는지 선언**한다("안 둔다"도 선언 — 빠뜨린 것과 구분). **계측 대상 없이 수집기를 두지 않고**
@@ -231,7 +176,8 @@
   **살아 있는 레거시가 정본 대신 답해** 생존 확인을 전부 통과한다(이 저장소에서 방향을 달리해 2회 발생).
   규칙 정본 [`docs/conventions/monitoring.md`](docs/conventions/monitoring.md), 현행 실태는
   [`docs/architectures/monitoring.md`](docs/architectures/monitoring.md).
-- **호스트 노트북(옵션)**: ad-hoc 탐색은 **Jupyter Lab**을 **Dagster와 같은 venv**에서 띄운다
+- **호스트 노트북(옵션)**: ad-hoc 탐색은 **Jupyter Lab**을 **dbt와 같은 호스트 venv**
+  (`dagster/dockerfile.d/src`)에서 띄운다
   (`[dependency-groups] notebook`, `uv run --group notebook jupyter lab --port 8889`).
   런타임 의존성은 건드리지 않으며 **포트 8889**를 쓴다(8888은 SeaweedFS filer UI가 점유).
   SQL 엔진은 **k8s Trino**이고 카탈로그 설정은 **서버 측**에 있어 **비밀정보를 노트북에 두지 않는다**.
@@ -241,7 +187,7 @@
 
 - **로컬 K8s(dev 환경 — 운영 아님)**: **kind on Podman**(rootful 머신 필수) 클러스터 `lakehouse` +
   로컬 레지스트리 `localhost:5001`. 기동은 `k8s-up.sh` → **`terraform apply`**(`cluster/kind`) → **`terraform apply`**
-  (`platform`: ArgoCD가 `gitops/charts/`를 수렴, 설계 `docs/argocd-gitops.md`). **Dagster는 미배포**(호스트)다.
+  (`platform`: ArgoCD가 `gitops/charts/`를 수렴, 설계 `docs/argocd-gitops.md`). Dagster는 철거됐다(#337).
   규칙 [`docs/conventions/k8s.md`](docs/conventions/k8s.md), 예산·배분 [`docs/resource-sizing.md`](docs/resource-sizing.md).
   클러스터에는 **Spark Operator**(배치)·**Trino**(dbt 엔진·유지보수 —
   upstream 앱 `gitops/apps/trino/`, 제거 번복은 `docs/redesign.md` §3)가 있고,
@@ -265,15 +211,16 @@
   체크섬을 못 풀어** 객체가 손상된다 — `AWS_REQUEST_CHECKSUM_CALCULATION=when_required` 유지, **Java도 해당**
   ⓒ **`io-impl`(S3FileIO)과 `spark.hadoop.fs.s3*`(S3A)는 둘 다 필요**(S3FileIO는 카탈로그가 *아는* 파일만
   다뤄, Spark로 warehouse를 직접 나열하는 `remove_orphan_files`가 Hadoop FS를 탄다).
-  **Iceberg 유지보수(컴팩션·orphan 정리)는 Trino `ALTER TABLE … EXECUTE`** 로 실행한다(`TrinoResource` —
-  Spark Connect 철거로 되돌림). 엔진은 Trino 하나다(Spark·Flink 경로는 #232·#233에서 진행 안 함).
+  **Iceberg 유지보수(컴팩션·스냅샷 만료·orphan 정리)는 수동 절차**다 — 정기 실행 주체가 없다(Dagster 잡 철거).
+  컴팩션·orphan은 Trino `ALTER TABLE … EXECUTE`, 만료는 pyiceberg이고 삭제 단계는 비가역 게이트를 거친다
+  (절차 [`docs/operations.md`](docs/operations.md) §2-2). 엔진은 Trino 하나다(Spark·Flink 경로는 #232·#233에서 진행 안 함).
   **Spark Connect·Thrift는 철거됐다**(dbt-spark·pyspark·`dagster-pyspark` 포함, 수동 관문 §5-1 철거·§5-3 중단).
   **노출은 HTTP(UI·REST)를 Ingress**로 내고 JDBC·S3만 `port-forward`를 쓴다 — kind는 **공개 포트를
   생성 시점에만** 정할 수 있어 `extraPortMappings`를 빠뜨리면 재생성이 유일한 해법이다.
   **Flink는 REST와 UI가 같은 포트**라 UI를 내면 **잡 제출 API도 함께 나간다**("UI만 열었다"로 읽지 않는다).
   컴퓨트 **러너 이미지는 로컬 레지스트리에 직접 push**하고(`kind load` 불필요) **태그와 매니페스트를 함께 올린다**.
-  상세·실측은 [`docs/conventions/k8s.md`](docs/conventions/k8s.md)(§8 Dagster·§9 Spark·§9-2 Flink·§9-3 동시 기동·§11 스토어)와
-  [`docs/conventions/k8s/cnpg.md`](docs/conventions/k8s/cnpg.md)·[`k8s/checksum.md`](docs/conventions/k8s/checksum.md)·[`docs/architectures/dagster.md`](docs/architectures/dagster.md).
+  상세·실측은 [`docs/conventions/k8s.md`](docs/conventions/k8s.md)(§9 Spark·§9-2 Flink·§9-3 동시 기동·§11 스토어)와
+  [`docs/conventions/k8s/cnpg.md`](docs/conventions/k8s/cnpg.md)·[`k8s/checksum.md`](docs/conventions/k8s/checksum.md).
 - **Terraform/IaC 규칙**: 스택 단위 `terraform/<stack>/`, 버전 고정 + `.terraform.lock.hcl` 커밋, 포매터는
   **`terraform fmt`(2-space, 4칸 규칙의 예외)**, `*.tfstate`·`terraform.tfvars`·개인키 **커밋 금지**,
   부트스트랩은 **cloud-init 선언형**. 첫 스택 [`terraform/oci-k3s/`](terraform/oci-k3s/README.md)(OCI A1+k3s)는
@@ -294,7 +241,7 @@
   `analyst`·`reviewer`·`researcher`). 정본 [`docs/conventions/agents.md`](docs/conventions/agents.md).
   - **게이트 2단** — 가역(코드·문서·모델)은 CI + 사용자의 PR 머지만, **비가역**(apply·삭제·`DROP`·
     `--full-refresh`·외부 발신·데이터 반출·스킬 설치·통제 배선 변경)은 실행 전 `reviewer` 보안
-    체크리스트 1회 + 사용자 승인(`permissions.ask`는 규칙이 있는 명령만 받친다 — 반출·`compose.yml`은 절차뿐).
+    체크리스트 1회 + 사용자 승인(`permissions.ask`는 규칙이 있는 명령만 받친다 — 반출은 절차뿐).
     판정 정본은 [`docs/risk.md`](docs/risk.md) §4. **예외 2건**은 게이트를 옮길 뿐이다 — GHCR 이미지 발행은
     PR 머지로, 본인 Discord 웹훅 스케줄 발신은 PR 머지 + 사람의 unpause로. 워커는 실웹훅 호출·발신 DAG
     trigger·unpause를 하지 않고, 예외 범위(필드·수신자·상한·사용처)를 바꾸는 PR은 다시 E + 사용자 승인이다.

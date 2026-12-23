@@ -1,7 +1,7 @@
 # 공통 코딩 규칙
 
 모든 언어·파일에 공통으로 적용되는 규칙이다.
-언어별 세부 규칙은 [Python](python.md) · [Dagster](dagster.md) · [dbt](dbt.md) 문서를 참고한다.
+언어별 세부 규칙은 [Python](python.md) · [Airflow](airflow.md) · [dbt](dbt.md) 문서를 참고한다.
 
 ## 언어 (Language)
 
@@ -58,9 +58,8 @@ pre-commit run --all-files            # 전체 수동 검사
   포매터·린터(`ruff`·`sqlfluff`·`yamllint`·`hadolint`·`shellcheck`) · 시크릿·데이터 반출 차단
   (`gitleaks`·`nbstripout`·로컬 `no-*-files` 훅) · 커밋 메시지(`gitlint`, commit-msg 스테이지) ·
   기본 위생 훅이다.
-- **미포함**: `mypy` — 의존성 환경이 필요해 격리 venv에서 마찰이 크다. 로컬은 수동 실행이고,
-  **CI(`defs` 잡)가 서버측에서 돌린다**:
-  `uv run --project dagster/dockerfile.d/src --with mypy mypy dagster/dockerfile.d/src/src`
+- **미포함**: `mypy` — 의존성 환경이 필요해 격리 venv에서 마찰이 크다. 수동 실행뿐이다.
+  서버측에서 돌리던 CI `defs` 잡은 대상(Dagster 코드)과 함께 #337로 지웠다.
 
 **`hadolint`만 로컬 바이너리를 쓴다.** 업스트림 `hadolint-docker` 훅은 `docker` CLI를 요구하는데
 현행 환경은 podman뿐이라 `hadolint` 훅(`language: system`)을 쓰고 `brew install hadolint`를 선행한다.
@@ -76,8 +75,8 @@ yamllint .                           # YAML
 hadolint <Dockerfile>                # Dockerfile
 shellcheck scripts/*.sh              # 셸
 gitleaks detect                      # 시크릿 스캔
-# Python 타입 정합성: repo 루트에서, src 프로젝트 의존성 환경으로 실행
-uv run --project dagster/dockerfile.d/src --with mypy mypy dagster/dockerfile.d/src/src
+# Python 타입 정합성(게이트 없음): repo 루트에서
+uv run --with mypy mypy scripts/<파일>.py
 ```
 
 > 🔴 `sqlfluff`는 `library_path`를 **CWD 기준 상대경로**로 해석하므로 `mypy`와 마찬가지로
@@ -91,8 +90,8 @@ uv run --project dagster/dockerfile.d/src --with mypy mypy dagster/dockerfile.d/
   CI도 같은 이유로 **repo 루트에서** `pre-commit run --all-files`를 돌린다.
   - `ruff`·`sqlfluff`는 대상 파일에서 상위로 올라가며 설정을 탐색해 루트 설정을 자동으로 잡는다.
   - `mypy`는 상위 탐색을 하지 않고 **CWD의 설정만** 읽으므로 반드시 repo 루트에서 실행한다.
-- 패키징(`[project]`·`[build-system]`)과 Dagster `dg` 설정은 빌드 컨텍스트인
-  `dagster/dockerfile.d/src/pyproject.toml`에 남긴다.
+- 호스트 dbt·노트북 환경의 의존성(`[project]`·`[dependency-groups]`)은
+  `dagster/dockerfile.d/src/pyproject.toml`에 둔다(`package = false` — 패키징하지 않는다).
 - pyproject 미지원 도구는 **루트의 도구 네이티브 설정 파일**에 둔다.
   - `yamllint` → `.yamllint.yaml` (pyproject 미지원)
   - `hadolint` → `.hadolint.yaml`
@@ -343,9 +342,9 @@ uv run scripts/doc_lint.py --links         # 링크·앵커 + 볼트 참조 + �
 
 ## 디렉토리 규칙
 
-- 서비스별 컨테이너 빌드 컨텍스트는 `<service>/dockerfile.d/` 하위에 둔다.
-- Dagster 프로젝트 소스는 `dagster/dockerfile.d/src/` 하위.
-- dbt 프로젝트는 `dagster/dockerfile.d/src/dbt_pipelines/`.
+- 컨테이너 빌드 컨텍스트는 `images/<service>/`(Airflow)·`k8s/<engine>/`(러너 이미지)에 둔다.
+- dbt 프로젝트는 `dagster/dockerfile.d/src/dbt_pipelines/` — 경로 이름은 철거된 Dagster 시절 그대로다
+  (이동은 별도 작업, #337).
 
 ## 작업 원칙
 

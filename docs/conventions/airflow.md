@@ -1,10 +1,11 @@
-# Airflow 컨벤션 (Dagster 이관의 본보기)
+# Airflow 컨벤션
 
-Dagster 정의를 Airflow DAG로 옮길 때 따르는 규칙이다. 첫 사례는 원화 종가 파이프라인
-([설계](../superpowers/specs/2026-10-24-airflow-us-equity-krw-design.md))이고, 이후 이관은 이 모양을 따른다.
+적재·DAG 규칙의 정본이다. Dagster 정의를 옮기며 만든 규칙이라 §1은 그 대응 기록이다
+(Dagster는 철거됐다 — #337). 첫 이관 사례는 원화 종가 파이프라인
+([설계](../superpowers/specs/2026-10-24-airflow-us-equity-krw-design.md))이었다.
 이미지 발행·태그 규약은 [`docker.md`](docker.md) §3이 정본이다.
 
-## 1. 대응 — Dagster 개념을 1:1로 옮긴다
+## 1. 대응 — Dagster 개념을 1:1로 옮겼다(이관 기록)
 
 | Dagster | Airflow 3 |
 |---|---|
@@ -19,9 +20,7 @@ Dagster 정의를 Airflow DAG로 옮길 때 따르는 규칙이다. 첫 사례�
 
 ## 2. 규칙
 
-- **새 데이터셋은 Airflow 전용이다** — Dagster 정의·`test_parity.py` 대조를 만들지 않는다
-  (Dagster는 철거 대상이다 — #337).
-  아래 두 벌 공존 규칙은 **이관 중인 기존 데이터셋**에만 적용된다. 사례 `geeknews_items`·`geeknews_dbt`.
+- **적재는 Airflow만 한다** — Dagster는 철거됐다(#337). 새 데이터셋에 `test_parity.py` 대조를 만들지 않는다.
 - **DAG는 기본 일시정지**(`is_paused_upon_creation=True`)·`catchup=False`. 켜는 것은 사람이다.
 - **일자 파티션 DAG의 과거 구간은 backfill로만 채운다** — `dags trigger --logical-date`는 interval을
   그 날이 아니라 실행 시각 기준 최근 구간으로 잡아 **다른 파티션을 에러 없이 교체**했다(#315).
@@ -35,12 +34,11 @@ Dagster 정의를 Airflow DAG로 옮길 때 따르는 규칙이다. 첫 사례�
 - **파티션 키가 API 날짜로 나가면 timetable은 UTC**다 — [타임존 정책](timezone.md)의 의도된 예외.
 - **로직은 `lakehouse`에, DAG는 배선만** 둔다. `lakehouse`는 호스트 venv에서 인프라 없이 단위 테스트한다
   (`images/airflow/tests/lib/`, 실행은 `images/airflow/tests/lib.test.sh`).
-- 🔴 **Dagster에 남는 데이터셋이 같은 로직을 쓰면 두 벌이 공존**한다. 이관 중 같은 테이블에 쓰는 스키마는
-  `test_parity.py`가 양쪽을 대조하고, **컷오버로 Dagster 정의를 지우면 스키마 리터럴 고정으로 바꾼다**
-  (필드명·타입·tz — 적재된 테이블의 모양이라서다). 프로브↔파서 필드 계약 같은 대조 테스트도 파서를 따라 옮긴다.
-- **컷오버는 Dagster 쪽 삭제로 끝난다** — 자산·잡·스케줄·테이블 바인딩을 지우고, dbt `source.yml`의
-  `meta.dagster.asset_key`를 「적재 소유자: Airflow DAG」 주석으로 바꾼다. Airflow가 빌드하는 dbt 모델은
-  Dagster `@dbt_assets`에서 `exclude`한다 — 남은 모델은 그것을 외부 상류(비물질화 자산)로 본다.
+- **이관된 테이블의 스키마는 리터럴로 고정돼 있다** — `test_parity.py`가 필드명·타입·tz를 리터럴로 막는다
+  (적재된 테이블의 모양이라서다). 이관 중에는 Dagster 쪽과 양쪽 대조였고 컷오버 때 리터럴 고정으로 바꿨다.
+  프로브↔파서 필드 계약 같은 대조 테스트도 파서를 따라 옮긴다.
+- **dbt `source.yml`의 적재 소유자는 「적재 소유자: Airflow DAG <id>」 주석으로 적는다.** 철거된 Dagster 적재분
+  (`mimic_iv`·`eicu`·`stock_forecast` 등)에 남은 `meta.dagster.*`는 소비자가 없는 메타데이터다.
 - **Asset URI는 `lakehouse/assets.py` 한 곳**에 둔다. DAG 모듈을 다른 DAG에서 import하면 그 DAG가 두 번
   등록된다(`AirflowDagDuplicatedIdException`).
 - 🔴 **Airflow 3 DagBag은 DAG 폴더를 `sys.path`에 넣지 않는다** — 이미지의 `ENV PYTHONPATH=/opt/airflow/dags`가
@@ -79,8 +77,8 @@ Dagster 정의를 Airflow DAG로 옮길 때 따르는 규칙이다. 첫 사례�
   `airflow pools set`(**upsert**)으로 반영한다(공식 차트에 pool 키가 없다). 단 values에서 지워도 클러스터의 Pool은
   **삭제되지 않는다** — 수동 `airflow pools delete`가 필요하다.
 - **Pool 점유는 기록이 아니라 계산이다** — 매번 TaskInstance 상태(`queued`·`running`, `include_deferred`면
-  `deferred`)로 센다(`Pool.slots_stats`). 실패한 태스크는 즉시 빠지므로 Dagster pool처럼 slot이 새지 않는다
-  ([architectures/dagster.md](../architectures/dagster.md) §run 고아). ⚠️ 대신 **`running`에 멈춘 좀비 태스크**는
+  `deferred`)로 센다(`Pool.slots_stats`). 실패한 태스크는 즉시 빠지므로 철거된 Dagster의 pool처럼 slot이 새지 않는다
+  ([architectures/dagster.md @ ea3aee9](https://github.com/Melting-Face/pipeline-study/blob/ea3aee9/docs/architectures/dagster.md) §run 고아). ⚠️ 대신 **`running`에 멈춘 좀비 태스크**는
   스케줄러가 정리할 때까지 slot을 쥔다 — Pool이 막혀 있으면 slot 수가 아니라 점유 태스크의 상태를 먼저 본다.
 - **raw 스냅샷 데이터셋은 「raw 착지 → bronze 적재」 2태스크**로 나누고 Pool은 **API 호출 태스크에만** 건다.
   다시 물으면 답이 바뀌는 원천이라 raw를 보존하고, 파서를 고친 뒤 bronze만 API 없이 재실행하기 위해서다.
@@ -129,7 +127,7 @@ nvd_kev는 판정 전에 raw 전체를 받아 무결성 대조(`read_latest_kev`
 
 **정본의 약점(선언).** 속성은 계보를 거슬러 찾는다(`latest_snapshot_property`). 속성 없는 스냅샷이
 현재가 되고(컴팩션) 속성 있는 조상이 만료되면 `None`이 돼 한 번 다시 적재한다(append면 행이 겹친다).
-지금 유지보수 대상은 MIMIC·eICU 3테이블뿐이라(`defs/maintenance.py`) 해당이 없다.
+지금 유지보수 대상은 MIMIC·eICU 3테이블뿐이라([수동 절차](../operations.md) §2-2) 해당이 없다.
 **이 테이블을 유지보수에 넣는 때가 재검토 시점**이다.
 데이터 열 마커는 이 약점이 없다.
 

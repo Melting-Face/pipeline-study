@@ -1,7 +1,7 @@
 # 분석 컨벤션 (analysis)
 
 이 저장소는 **파이프라인(수단) + 분석(목적)** 두 축으로 굴러간다. 이 문서는 **분석 축의 규칙 정본**이다.
-파이프라인 축(적재·변환 정의)의 정본은 [`dagster.md`](dagster.md)·[`dbt.md`](dbt.md)이며,
+파이프라인 축(적재·변환 정의)의 정본은 [`airflow.md`](airflow.md)·[`dbt.md`](dbt.md)이며,
 여기서는 그 결과물을 **해석해 결론을 내는 작업**의 규칙을 정한다.
 
 > **DUA·재배포 제한이 걸린 데이터셋**을 다룰 때는 분석 산출물의 반출·공유가 통제 대상이다.
@@ -23,8 +23,8 @@
 - 같은 조회를 **3회 이상** 하거나, 리포트가 그 수치를 인용하면 → **gold 모델로 올린다**
   (코딩 철학 #5 Rule of Three, [`../philosophy.md`](../philosophy.md)).
 - 한 번 보고 버릴 조회, 분포·이상치 눈으로 확인 → **노트북**.
-- **정의(에셋·모델)는 노트북에 두지 않는다.** 단일 출처는 `dagster_project/defs/`·`models/`다.
-  노트북에서 검증한 로직은 **모델·에셋으로 옮긴 뒤** 노트북은 지운다.
+- **정의(적재 로직·모델)는 노트북에 두지 않는다.** 단일 출처는 `images/airflow/dags/lakehouse/`·`models/`다.
+  노트북에서 검증한 로직은 **모델·적재 로직으로 옮긴 뒤** 노트북은 지운다.
 
 ## 2. gold 레이어 규칙
 
@@ -72,7 +72,7 @@ inner join {{ ref('icustay_times') }} as t using (stay_id)
   (코딩 철학 #4).
   > **자격증명은 `ICEBERG_S3_*`로 분리한다**(확정). 호스트에서 K8s 카탈로그에 붙을 때
   > 쓰는 키는 `ICEBERG_S3_ACCESS_KEY`·`ICEBERG_S3_SECRET_KEY`(= 클러스터 Secret `lakehouse-creds`의 값)이며,
-  > 미설정 시 공용 `AWS_*`로 폴백한다(compose 단독 구성 호환). 엔드포인트(`ICEBERG_S3_ENDPOINT`)와
+  > 미설정 시 공용 `AWS_*`로 폴백한다(철거된 compose 단독 구성의 호환 경로). 엔드포인트(`ICEBERG_S3_ENDPOINT`)와
   > **자격증명은 한 쌍**이다 — 엔드포인트만 바꾸고 키를 공용으로 두면 아래 증상이 난다.
   >
   > | 단계 | 결과 | 이유 |
@@ -172,7 +172,7 @@ inner join {{ ref('icustay_times') }} as t using (stay_id)
 
 | 용도 | 도구 | 비고 |
 | --- | --- | --- |
-| 대화형 탐색 | **Jupyter Lab**(호스트, `--group notebook`, 포트 **8889**) | Dagster와 venv 공유 — `dagster_project.common.*` import 가능 |
+| 대화형 탐색 | **Jupyter Lab**(호스트, `--group notebook`, 포트 **8889**) | dbt CLI와 venv 공유(`dagster/dockerfile.d/src`) — 카탈로그 상수는 노트북 셀에 인라인 |
 | SQL 엔진 | **Trino**(k8s, `trino.localtest.me:8080`) | dbt와 같은 엔진. Spark Connect는 철거됐다 |
 | 지표·마트 정의 | **dbt**(gold 모델) | 모델 규칙은 [`dbt.md`](dbt.md) |
 | 로컬 파일 즉석 분석 | **없음** — 위 SQL 엔진으로 간다 | 후보 **DuckDB**는 🔎 미채택 — 기각 사유·재검토 트리거는 [`../architectures/duckdb.md`](../architectures/duckdb.md) |
@@ -180,7 +180,8 @@ inner join {{ ref('icustay_times') }} as t using (stay_id)
 | 실험 추적 | **없음** — `metrics.json` 파일 + 리포트 | 후보 **MLflow**는 미채택. 재검토 트리거는 아래 |
 
 **학습을 Spark에 올리지 않는 이유는 취향이 아니라 예산이다.** `spark.executor.instances ≤ 1`
-경계가 있고(Spark Connect가 상주하던 시절에는 그 1개를 상시 소비했다) Dagster 상주는 회수 다이얼이 듣지 않는다 —
+경계가 있고(Spark Connect가 상주하던 시절에는 그 1개를 상시 소비했다) Airflow 상주분은 회수 다이얼이 듣지 않는다
+([`k8s.md`](k8s.md) §9-3 경계 ④) —
 executor를 늘리면 느려지는 게 아니라 **스케줄 자체가 실패**한다
 ([`../resource-sizing.md`](../resource-sizing.md) §C). 그래서 집계·피처는 dbt(Trino)에서 끝내고
 학습만 호스트로 내린다. 표 형식 데이터 규모에서는 이 분업이 성능상으로도 불리하지 않다.

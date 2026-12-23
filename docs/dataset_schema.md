@@ -20,27 +20,29 @@
 | 범주 | 뜻 | 해당 |
 | --- | --- | --- |
 | **유지** | 위 질문에 쓰이고 신규 작업이 이어진다 | `nvd`(CVE·Change History·KEV) · `geeknews` · `alerts` · `github_trending` |
-| **동결** | 신규 작업이 없고 정의는 기본 정지로 선언돼 있다. Dagster 쪽 정의는 **철거 대상**(#337)이다. Airflow 쪽 DAG(환율·시세·원화 종가)는 이 철거의 범위 밖이다 | `mimiciv` · `eicu` · `usgs_water` · `polygon_market` · `fred_calendar` · `frankfurter_fx` · `us_equity_krw` · `stock_forecast` |
+| **동결** | 신규 작업이 없다. Dagster 쪽 정의는 **코드 철거**(#337)했고 데이터(테이블·raw)와 dbt 모델은 남겼다. Airflow 쪽 DAG(환율·시세·원화 종가)는 기본 정지로 선언된 채 남는다 | `mimiciv` · `eicu` · `usgs_water` · `polygon_market` · `fred_calendar` · `frankfurter_fx` · `us_equity_krw` · `stock_forecast` |
 | **판정만** | 개인정보·재배포 판정은 끝났고 적재 코드는 없다 | `mitre_cwe` · `mitre_capec` · `mitre_attack` · `db_engine_releases` · `ghsa` · `db_engines_ranking`(수집 보류) |
 
 - **동결은 데이터 삭제가 아니다.** 적재분이 있으면 그대로 남긴다(레이크에 실재하는지는 이 문서가 보증하지 않는다).
   DUA·재식별 통제([security.md](security.md))는 데이터 보유 여부와 무관하게 유지한다.
-- **호스트 Dagster는 철거한다**(#337). 철거 범위는 Dagster 정의(`dagster_project/`)와 그 실행 구성이다.
-  dbt 프로젝트(`dagster/dockerfile.d/src/dbt_pipelines/`)는 Airflow 이미지가 빌드에 쓰므로 범위 밖이다.
-  - **가역**: 코드·설정 제거(git으로 되돌린다).
-  - **비가역**([risk.md](risk.md) §4): 테이블 `DROP`·S3 삭제, Dagster 메타 DB 데이터(compose `postgres`의
-    바인드 `./postgres/data`, gitignore 대상) 삭제. 철거와 별개로 따로 결정한다.
-  - 철거로 주인이 없어지는 것(Dagster 소유 dbt 모델 실행, Iceberg 유지보수 잡, Spark·Flink 트리거 자산)의
-    처리도 #337에서 정한다.
-- 「기본 정지로 선언」은 코드의 기본값(Dagster `default_status=STOPPED`, Airflow 생성 시 일시정지)을 말한다.
+- **호스트 Dagster는 철거했다**(#337). 지운 것은 Dagster 정의(`dagster_project/`)와 그 실행 구성(compose·CI 잡)이고,
+  마지막 판본은 커밋 `ea3aee9`다. dbt 프로젝트(`dagster/dockerfile.d/src/dbt_pipelines/`)는 Airflow 이미지가
+  빌드에 쓰므로 경로째 남겼다.
+  - **가역만 했다**: 코드·설정 제거(git으로 되돌린다).
+  - **비가역은 하지 않았다**([risk.md](risk.md) §4): 테이블 `DROP`·S3 `raw/` 삭제는 없었다. Dagster 메타 DB 데이터
+    (호스트 `./postgres/data`, gitignore 대상)도 그대로이고 정리는 소유자 결정이다.
+  - 주인이 없어진 것의 처리: Dagster 소유 dbt 모델은 **남기고 수동 `dbt` 실행**으로 둔다. Iceberg 유지보수는
+    **수동 절차**([operations.md](operations.md) §2-2)로 바꿨다. Spark·Flink 트리거 자산은 함께 지웠다.
+- 「기본 정지로 선언」은 코드의 기본값(Airflow 생성 시 일시정지)을 말한다.
   실행 중인 배포의 일시정지 상태는 이 문서가 보증하지 않는다.
-- Iceberg 유지보수 잡(`defs/maintenance.py`)의 대상 테이블은 셋 다 동결 데이터셋(`mimiciv`·`eicu`)이다.
+- 수동 Iceberg 유지보수의 대상 테이블은 셋 다 동결 데이터셋(`mimiciv`·`eicu`)이다.
 - **새 데이터셋은 Airflow 전용**이고 적재 전에 [security/datasets.md](security/datasets.md)에 판정 행을 먼저 둔다
   ([conventions/airflow.md](conventions/airflow.md) §2).
 
 ## 상태 표
 
 「도달 계층」은 코드에 정의된 가장 먼 단계다(실행 이력이 아니다). gold는 `tags=['gold']` 모델이고 저장소 전체에 4개다.
+「Dagster 철거」 행의 도달 계층은 철거 직전(`ea3aee9`) 기준이다 — 적재 코드는 없고, 적재분과 dbt 모델은 남았다.
 
 | 데이터셋 | 용도 | 오케스트레이터 | 도달 계층 | 범주 | 정본 |
 | --- | --- | --- | --- | --- | --- |
@@ -49,13 +51,13 @@
 | `geeknews` | 질문 2 — 커뮤니티 글이 언급한 CVE | Airflow `geeknews_items` → `geeknews_dbt`·`alerts_dbt` | raw → bronze → silver → gold `geeknews__cve_links` | 유지 | [geeknews](dataset_schema/geeknews.md) |
 | `alerts` | gold를 읽어 Discord로 보내고 발신을 기록한다 | Airflow `alerts_digest`·`alerts_kev` | gold → 발신 → 기록 테이블 | 유지 | [alerts](dataset_schema/alerts.md) |
 | `github_trending` | 질문 2 — 주목받는 저장소 | Airflow `github_trending` | raw JSON(bronze는 설계만) | 유지 | [github-trending](dataset_schema/github-trending.md) |
-| `mimiciv` · `eicu` | 학습 이력 — SOFA → Sepsis-3 실버 22개 | Dagster | raw → bronze → silver(MIMIC-IV만) | 동결 | [physionet](dataset_schema/physionet.md) |
-| `usgs_water` | 학습 이력 — Flink 스트리밍 실습 소스 | Dagster → Flink | bronze(append) → Flink 파생 | 동결 | [usgs-water](dataset_schema/usgs-water.md) |
-| `polygon_market` | 학습 이력 — 시세·뉴스 | Airflow(시세) · Dagster(뉴스) | bronze | 동결 | [polygon-market](dataset_schema/polygon-market.md) |
-| `fred_calendar` | 학습 이력 — 거시 지표 vintage | Dagster | bronze | 동결 | [fred](dataset_schema/fred.md) |
+| `mimiciv` · `eicu` | 학습 이력 — SOFA → Sepsis-3 실버 22개 | Dagster 철거(#337) · dbt 모델은 수동 실행 | raw → bronze → silver(MIMIC-IV만) | 동결 | [physionet](dataset_schema/physionet.md) |
+| `usgs_water` | 학습 이력 — Flink 스트리밍 실습 소스 | Dagster 철거(#337) | bronze(append) → Flink 파생 | 동결 | [usgs-water](dataset_schema/usgs-water.md) |
+| `polygon_market` | 학습 이력 — 시세·뉴스 | Airflow(시세) · 뉴스는 Dagster 철거(#337) | bronze | 동결 | [polygon-market](dataset_schema/polygon-market.md) |
+| `fred_calendar` | 학습 이력 — 거시 지표 vintage | Dagster 철거(#337) | bronze | 동결 | [fred](dataset_schema/fred.md) |
 | `frankfurter_fx` | 학습 이력 — 환율 | Airflow `fx_rates_daily` | bronze | 동결 | [frankfurter-fx](dataset_schema/frankfurter-fx.md) |
 | `us_equity_krw` | 학습 이력 — 원화 종가 | Airflow `us_equity_krw_dbt` | silver → gold `us_equity_krw__close_daily` | 동결 | [us-equity-krw](dataset_schema/us-equity-krw.md) |
-| `stock_forecast` | 학습 이력 — 누수 방지 실버·방향 학습셋 | Dagster(dbt) | silver → gold `stock_forecast__direction_training_h1` | 동결 | [stock-forecast](dataset_schema/stock-forecast.md) |
+| `stock_forecast` | 학습 이력 — 누수 방지 실버·방향 학습셋 | Dagster 철거(#337) · dbt 모델은 수동 실행 | silver → gold `stock_forecast__direction_training_h1` | 동결 | [stock-forecast](dataset_schema/stock-forecast.md) |
 
 「판정만」 데이터셋은 이 표에 두지 않는다 — 판정과 근거는 [security/datasets.md](security/datasets.md)가 갖고,
 적재 작업은 Issue로 추적한다.

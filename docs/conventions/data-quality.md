@@ -84,7 +84,8 @@
   **아무 의미 없는 초록으로 넘긴다**.
 - **임계를 숫자로 둘 때는 그 숫자의 근거**를 `schema.yml`의 `description`에 적는다.
   근거 없는 임계는 다음 사람이 못 바꾸고, 못 바꾸는 임계는 결국 무시된다.
-- **관측 등급의 메타데이터 규약**은 [`dagster.md`](dagster.md)가 정본이다.
+- **관측 등급의 메타데이터 규약**은 철거된 Dagster의 머티리얼라이즈 메타데이터였다(#337) — 지금은
+  Airflow 태스크 로그·반환값이 그 자리이고 별도 규약은 없다(선언된 공백).
 
 ## 4. 소유·판정 주체
 
@@ -117,8 +118,9 @@
 §2의 축을 보는 것은 별도 스모크이고, 그 스모크가 보지 *못하는* 범위는
 [`../test.md`](../test.md)가 갖는다.
 
-**ⓒ 적시성과 에셋 단 차단은 규칙만 있고 수단이 없다.** dbt `source freshness`와 Dagster
-`@asset_check`은 이 저장소에 배선되어 있지 않다. §1의 적시성 행이 비어 있는 이유가 이것이다.
+**ⓒ 적시성과 에셋 단 차단은 규칙만 있고 수단이 없다.** dbt `source freshness`는 이 저장소에
+배선되어 있지 않다. 후보였던 Dagster `@asset_check`은 #337로 Dagster와 함께 사라졌다.
+§1의 적시성 행이 비어 있는 이유가 이것이다.
 배선하려면 [`../test.md`](../test.md)의 계층 우선순위와
 [`../resource-sizing.md`](../resource-sizing.md)의 예산을 함께 본다.
 
@@ -139,7 +141,6 @@
 - [dbt — Test configs·severity](https://docs.getdbt.com/reference/data-test-configs)
 - [dbt — Source freshness](https://docs.getdbt.com/docs/build/sources#source-data-freshness)
 - [dbt_expectations](https://github.com/metaplane/dbt-expectations)
-- [Dagster — Asset checks](https://docs.dagster.io/guides/test/asset-checks)
 - [ISO/IEC 25012 — Data quality model](https://www.iso.org/standard/35736.html)
 - [DAMA — Body of Knowledge](https://www.dama.org/cpages/body-of-knowledge)
 - 저장소 내: [`../test.md`](../test.md) · [`dbt.md`](dbt.md) · [`analysis.md`](analysis.md) · [`../risk.md`](../risk.md)

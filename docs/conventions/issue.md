@@ -30,7 +30,7 @@
 | 라벨 | 범위 |
 | --- | --- |
 | `area:docs` | `docs/**` · `README.md` · 규약 문서 |
-| `area:infra` | `k8s/**` · `terraform/**` · `compose.yml` · Dockerfile |
+| `area:infra` | `k8s/**` · `terraform/**` · `gitops/**` · Dockerfile |
 | `area:pipeline` | `images/airflow/**` · `models/**` · 적재·변환 |
 | `area:agents` | `.claude/**` · `.codex/**` · 워커·스킬·가드 스크립트 |
 | `area:ci` | `.github/workflows/**` · pre-commit · 린트 게이트 |

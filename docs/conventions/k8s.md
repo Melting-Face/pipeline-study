@@ -1,7 +1,7 @@
 # Kubernetes 규칙 (이행)
 
 > **상태**: 🚧 **채택·이행중**. 재설계로 **컴퓨트·데이터 서비스를 K8s로 이전**했고,
-> 클러스터 선언은 **ArgoCD GitOps**로 옮겨 가는 중이다(Dagster는 새 클러스터에 배포하지 않는다)
+> 클러스터 선언은 **ArgoCD GitOps**로 옮겨 가는 중이다(Dagster는 #337로 철거 — §8)
 > 전체 로드맵은 [../redesign.md](../redesign.md), PoC 게이트는 그 Phase 0. 대상 클러스터는 **dev 환경**(운영 아님)이다.
 > 아래 §1~8은 [docker.md](docker.md)의 원칙(이미지 고정·자원 한도·비밀 참조·non-root)을 K8s 리소스로 옮긴 공통 규칙,
 > §9~12는 **본 재설계 고유 규칙**(Spark Operator·노출·로컬 클러스터·CNPG 카탈로그 PG)이다.
@@ -16,11 +16,11 @@
   클러스터 안의 **카탈로그 postgres는 오퍼레이터(CNPG)** 가 관리한다(§12) — 파드·PVC·서비스를 오퍼레이터가 만든다.
   **`emptyDir`를 상태 저장에 쓰지 않는다** — CNPG 이전 전까지 카탈로그 PG가 `emptyDir`였고,
   파드 재기동만으로 Iceberg 테이블 메타가 전부 소멸하는 상태였다(S3 parquet은 남아 "부분 생존"으로 보인다).
-- 노출은 `Service`(기본 ClusterIP), 외부 진입은 필요 시 `Ingress`. (**Dagster는 미배포** — 호스트·철거 대상, §8)
+- 노출은 `Service`(기본 ClusterIP), 외부 진입은 필요 시 `Ingress`.
 
 ## 2. 리소스 requests/limits 필수 (compose `deploy.resources` 매핑)
 
-모든 컨테이너에 `requests`(예약)·`limits`(상한)를 명시한다(compose와 동일 원칙).
+모든 컨테이너에 `requests`(예약)·`limits`(상한)를 명시한다(철거된 compose `deploy.resources`와 같은 원칙).
 
 ```yaml
 resources:
@@ -36,7 +36,7 @@ resources:
 ## 3. 헬스체크는 probe로 (compose healthcheck 매핑)
 
 - `readinessProbe`(트래픽 수용 준비), `livenessProbe`(교착 시 재시작), 느린 기동은 `startupProbe`.
-- compose `depends_on: condition: service_healthy`는 K8s에서 **readiness gating**·initContainer로 대체한다.
+- compose 시절의 `depends_on: condition: service_healthy`는 K8s에서 **readiness gating**·initContainer가 대신한다.
 
 ## 4. 설정·비밀정보는 ConfigMap·Secret 참조 (하드코딩 금지)
 
@@ -63,17 +63,14 @@ resources:
   로컬 매니페스트는 `templates/`, 값은 `values.yaml`이 정본, 정적 게이트는 `scripts/gitops-charts-check.sh`.
   **상태 보호 4겹**(`create-update`부터 CRD `resource-policy: keep`까지)은 [../argocd-gitops.md](../argocd-gitops.md) §4.
 - 환경별 차이는 `values-<env>.yaml`로 분리(값 오버라이드), 템플릿은 공통. 차트 버전·appVersion을 관리한다.
-- compose profiles(옵션 기능)는 Helm values 토글(`monitoring.enabled` 등)로 옮긴다.
+- 옵션 기능은 Helm values 토글(`monitoring.enabled` 등)로 켠다(철거된 compose profiles의 대응).
 
-## 8. Dagster 배치 — in-cluster (새 클러스터에는 배포하지 않는다)
+## 8. Dagster 배치 — 철거(#337)
 
-> ⚠️ `k8s/dagster/`·`scripts/k8s-dagster.sh`는 삭제됐다([../argocd-gitops.md](../argocd-gitops.md) D6).
-> 아래는 복원 시 참조이며 현행 실행 경로는 호스트 Dagster다.
-
-- **원칙**(in-cluster 이전 전): webserver·daemon을 **클러스터 안 Deployment 2개**로 두고 UI는 Ingress로 낸다.
-  run launcher는 **`DefaultRunLauncher` 유지**(run = daemon 파드 내 서브프로세스). `K8sRunLauncher`는 후속 과제다.
-- 토폴로지·env 매핑·probe·이미지 규칙의 정본은 [dagster.md](dagster.md) §K8s in-cluster 배포.
-  호스트 `dg dev`는 **개발 루프 대안**으로 남는다(메타 DB·S3에 port-forward 전제).
+> in-cluster 배포(`k8s/dagster/`·`scripts/k8s-dagster.sh`)는 ArgoCD 전환에서 먼저 지웠고
+> ([../argocd-gitops.md](../argocd-gitops.md) D6), 남은 호스트 실행도 #337로 철거했다.
+> 클러스터 안 정기 실행 주체는 Airflow다([../architectures/airflow.md](../architectures/airflow.md)).
+> 마지막 규칙은 [커밋 `ea3aee9`의 이 문서](https://github.com/Melting-Face/pipeline-study/blob/ea3aee9/docs/conventions/k8s.md) §8.
 
 ## 9. Spark Operator·SparkApplication 규칙
 
@@ -130,14 +127,16 @@ resources:
   **`deletecollection`이 빠져 있다**(values로 조정 불가). driver는 종료 시 라벨 셀렉터로 일괄 삭제를 호출하므로,
   없으면 잡이 성공해도 `*-driver-svc`·PVC가 남고 ERROR가 찍힌다. 최소권한(§5)에 맞춰 **잡 네임스페이스 한정 Role**로
   `deletecollection`만 보완한다 → `gitops/charts/spark-operator/templates/spark-workload-cleanup-rbac.yaml`.
-- **로그 회수를 위한 retain 정책**: Dagster가 **종료 후** driver 로그를 읽어 materialization 메타
-  (행 수 등)를 남기므로 `applicationTolerations.resourceRetainPolicy: **Always**` + `resourceRetainDurationMillis`
-  (예: `600000`=10분)를 준다. `OnFailure`면 **성공 즉시 driver 파드가 삭제**돼 로그가 사라진다.
+- **로그 회수를 위한 retain 정책**: 잡 **종료 후** driver 로그를 읽어 결과(행 수 등)를 확인하므로
+  `applicationTolerations.resourceRetainPolicy: **Always**` + `resourceRetainDurationMillis`
+  (예: `600000`=10분)를 준다(철거된 Dagster 자산도 같은 이유였다).
+  `OnFailure`면 **성공 즉시 driver 파드가 삭제**돼 로그가 사라진다.
   기본값 `-1`(무기한)은 파드가 계속 쌓이므로 쓰지 않는다.
-- **제출 주체**는 Dagster(호스트) 자산 `poc_spark_ingest`다(수동 실행, 철거 대상).
-  클러스터 안 **정기 실행 주체는 Airflow**이고 Airflow에서 `SparkApplication`을 제출하는 DAG는 없다
-  ([../architectures/airflow.md](../architectures/airflow.md)).
-- **Dagster 쪽 상태 판정**(`defs/poc/resources.py`): Apache는 **`status.currentState.currentStateSummary`** 를 쓴다
+- **제출 주체는 사람이다** — 매니페스트 `k8s/spark/sparkapplication-poc.yaml`을 수동 제출한다. 제출 자산
+  `poc_spark_ingest`(호스트 Dagster)는 #337로 철거했다. 클러스터 안 **정기 실행 주체는 Airflow**이고
+  Airflow에서 `SparkApplication`을 제출하는 DAG는 없다([../architectures/airflow.md](../architectures/airflow.md)).
+- **상태 판정**(철거된 `defs/poc/resources.py`가 쓰던 기준 — 수동 확인에도 같다):
+  Apache는 **`status.currentState.currentStateSummary`** 를 쓴다
   (Kubeflow의 `status.applicationState.state`가 아니다). **성공·실패 모두 최종 `ResourceReleased`로 수렴**하므로
   최종 상태만으로는 결과를 구분할 수 없다 → **`status.stateTransitionHistory`에 `Succeeded`가 있었는지**로 판정한다.
   오퍼레이터를 갈아끼울 때는 매니페스트·스크립트뿐 아니라 **이 글루 코드까지 함께** 옮긴다
@@ -177,7 +176,7 @@ resources:
   | 기대 창(폴링 양자화 감안) | 180~185초 |
   | 기록된 판정 상태 문자열 | `DriverReady(watch-stalled,pod=Succeeded)` |
 
-  **판정 문자열이 직접 증거인 이유**: `...(watch-stalled,pod=...)` 형식은 `defs/poc/resources.py`의
+  **판정 문자열이 직접 증거인 이유**: `...(watch-stalled,pod=...)` 형식은 철거된 `defs/poc/resources.py`의
   탈출 분기에서**만** 생성된다. 오퍼레이터도 쿠버네티스도 이 문자열을 만들지 않으므로,
   메타데이터에 이 값이 있다는 것은 **그 분기가 실제로 실행됐다**는 뜻이다 —
   *"타임아웃이 안 났다"* 같은 **부정 관측이 아니라 양성 증거**다.
@@ -187,7 +186,7 @@ resources:
   실측값은 `$OBSIDIAN_VAULT/status/observations.md`에 있다.
 - **검증 상태**: PoC **잡**(`k8s/spark/sparkapplication-poc.yaml`)은 Apache 오퍼레이터에서 **동작 확인됨**
   (Iceberg write+read-back `rows=3`, exitCode 0, 정리 오류 0건).
-  PoC **자산**(`defs/poc/`)도 라이브 통과 — `dagster asset materialize` → CRD 제출·폴링 → driver 로그 회수.
+  철거 전 PoC **자산**(`defs/poc/`)도 라이브 통과했다 — `dagster asset materialize` → CRD 제출·폴링 → driver 로그 회수.
   **in-cluster 재검증**: daemon 파드의 ServiceAccount로 제출·완료(RBAC 4 verb만으로 충분).
   → [redesign.md](../redesign.md) **Phase 0 게이트 통과**.
 
@@ -247,19 +246,21 @@ resources:
      로그로 나가는 순간 회수 불가다.
   3. **렌더 산출물은 `chmod 600` + 실행 직후 삭제**하고, `sql-client`의 **`--history`를 버릴 경로로 지정**한다.
   4. **무유출 4점 확인이 조건이다** — ⓐ 컨테이너 로그 ⓑ 파드 파일시스템 ⓒ **JobManager REST 로그 API**
-     ⓓ **Dagster run 로그**. 넷 다 확인해야 통과이고, 하나라도 미확인이면 **미확인**이지 통과가 아니다.
+     ⓓ **자동화 실행 주체의 run 로그**(있을 때). 넷 다 확인해야 통과이고,
+     하나라도 미확인이면 **미확인**이지 통과가 아니다.
 
-     ⚠️ **ⓓ는 자동화가 새로 만든 축이다.** 조건 2·4는 *사람이 터미널에서 `kubectl exec`를 친다*는
-     전제로 쓰였다. 그때 stdout은 터미널에 흩어지고 끝난다. 그런데 Dagster 자산이 대신 실행하면
-     같은 stdout이 **run 로그(메타 Postgres + S3 compute log)** 에 착지하고, 그 UI는
-     `dagster.localtest.me` Ingress로 **인증 없이** 열려 있다. 조건 2가 금지한 "컨테이너 로그"보다
-     **오래 남고 더 넓게 읽힌다**.
+     ⚠️ **ⓓ는 자동화가 새로 만드는 축이다.** 조건 2·4는 *사람이 터미널에서 `kubectl exec`를 친다*는
+     전제로 쓰였다. 그때 stdout은 터미널에 흩어지고 끝난다. 철거된 Dagster 자산이 대신 실행했을 때는
+     같은 stdout이 **run 로그(메타 Postgres + S3 compute log)** 에 착지했고, 그 UI는
+     `dagster.localtest.me` Ingress로 **인증 없이** 열려 있었다. 조건 2가 금지한 "컨테이너 로그"보다
+     **오래 남고 더 넓게 읽혔다**. #337 철거로 실행 주체는 다시 사람이다.
      ⇒ **실행 주체가 사람에서 자동화로 바뀌면 조건을 다시 센다.** 같은 명령이라도 출력이
      어디에 착지하는지가 달라진다(원칙 7 — 통제는 명령이 아니라 **경로**에 걸린다).
-     ⇒ 현행 구현(`defs/flink/resources.py`)은 이 축을 **파드 안 마스킹**으로 닫는다:
+     ⇒ 철거된 구현(`defs/flink/resources.py`)은 이 축을 **파드 안 마스킹**으로 닫았다
+     (자동화를 다시 들이면 재사용할 설계):
      `grep -F`(리터럴 — `sed`는 비밀번호에 정규식 메타문자가 섞이면 **조용히** 실패한다)로
      비밀값을 품은 줄을 지우고, **센티널 프로브**로 그 마스킹이 매 실행 실제로 작동하는지 확인한 뒤
-     잡을 돌린다. 마스킹 실패·비밀값 미설정은 **잡을 실행하기 전에** 종료 코드로 죽는다(fail-closed).
+     잡을 돌렸다. 마스킹 실패·비밀값 미설정은 **잡을 실행하기 전에** 종료 코드로 죽었다(fail-closed).
   5. **이 예외는 크리덴셜 상태에 의존한다 — 상태가 바뀌면 무효다.**
      카탈로그 PG 비밀번호를 **실값으로 회전하는 순간 이 예외는 성립하지 않고**,
      그때는 위 5조건으로도 부족하다. 회전 시 이 절을 **먼저** 재검토한다.
@@ -344,8 +345,7 @@ resources:
 경계 ①~③의 **모든 시나리오에 상시 더해지는 워크로드**다. BATCH+STREAM 동시 피크에 이것이 얹힌 상태에서
 `spark.executor.instances`를 2로 올리면 **Allocatable을 넘겨 스케줄 자체가 실패**한다(Airflow 포함 피크는 미측정) — 경계
 ②는 이제 "여유가 없다"가 아니라 **"안 된다"** 이다. 확장이 필요하면 늘리는 쪽이 아니라 **Flink 세션을 먼저 내린다.** K8s
-태스크 파드는 온디맨드라 얹힐 수 있다(스펙 기준, 미측정). 호스트 Dagster의 `max_concurrent_runs`↔daemon 메모리 결합은
-별개 축이다([../resource-sizing.md](../resource-sizing.md) §Dagster).
+태스크 파드는 온디맨드라 얹힐 수 있다(스펙 기준, 미측정).
 
 ### ResourceQuota는 도입하지 않는다
 
@@ -361,9 +361,8 @@ resources:
 
 ## 10. 클러스터 노출·연결 규칙
 
-- **컴퓨트 트리거**: 현행 구현은 `defs/poc/`의 커스텀 리소스가 kubernetes 클라이언트로 `SparkApplication`을
-  제출·폴링한다(in-cluster는 ServiceAccount, 호스트는 kubeconfig — 인증 분기는 코드가 갖는다).
-  `dagster-k8s`의 `PipesK8sClient`는 **미채택**이다(Pipes 채널을 쓰지 않는다).
+- **컴퓨트 트리거**: 수동 제출이다(§9). 철거 전에는 `defs/poc/`의 커스텀 리소스가 kubernetes 클라이언트로
+  `SparkApplication`을 제출·폴링했다(`dagster-k8s`의 `PipesK8sClient`는 미채택).
 - **로컬 배포판**: **kind on Podman(rootful)**. macOS에선 Podman이 **VM(podman machine)** 안에서 동작하고 kind는 그 VM
   안 컨테이너로 노드를 만든다. kind Podman provider는 experimental이라 **rootful 머신이 필수**이며,
   `export KIND_EXPERIMENTAL_PROVIDER=podman` 후 `kind create cluster` 한다.
@@ -426,7 +425,7 @@ resources:
 
 - **SeaweedFS는 path-style 전용**: Spark·Trino 양쪽에서 path-style 접근을 강제한다
   (Spark `spark.hadoop.fs.s3a.path.style.access=true`). 미설정 시 버킷 DNS 서브도메인 가정으로 접근 실패.
-- **공유 JDBC 카탈로그**: Spark·Flink·Dagster(pyiceberg)·dbt가 **동일 Postgres 기반 Iceberg JDBC 카탈로그**를
+- **공유 JDBC 카탈로그**: Spark·Flink·Airflow(pyiceberg)·Trino(dbt)가 **동일 Postgres 기반 Iceberg JDBC 카탈로그**를
   공유한다(낙관적 동시성). 메타 테이블(`iceberg_tables`·`iceberg_namespace_properties`) 스키마를 동일하게 유지한다.
   장기적으로 REST 카탈로그(Nessie·Polaris·lakekeeper) 이행은 후속 과제([../redesign.md](../redesign.md) 급소②).
 - **카탈로그 이름은 전 엔진이 같아야 한다 — 정본은 `iceberg`.**
@@ -435,7 +434,8 @@ resources:
   실측: Spark/Flink가 `jdbccat`, Dagster/Trino가 `iceberg`로 갈려 있어
   Dagster 적재분이 Spark에서 보이지 않을 상태였다 → `iceberg`로 통일하고 기존 행을 마이그레이션했다.
   설정 위치: Spark `spark.sql.catalog.<name>`·`ICEBERG_CATALOG_NAME`(러너 env) / Flink `CREATE CATALOG <name>` /
-  Dagster `common/constants.py:CATALOG_NAME` / Trino `iceberg.jdbc-catalog.catalog-name`.
+  Airflow `images/airflow/dags/lakehouse/iceberg.py`(`CATALOG_NAME`) / 노트북 00 `CATALOG_NAME` /
+  Trino `iceberg.jdbc-catalog.catalog-name`(철거된 Dagster는 `common/constants.py`).
 - **SeaweedFS는 AWS SDK의 flexible checksum(aws-chunked)을 풀지 못해 객체가 조용히 손상된다.**
   `AWS_REQUEST_CHECKSUM_CALCULATION`·`AWS_RESPONSE_CHECKSUM_VALIDATION`을 `when_required`로 끈다.
   영향 경로는 **SDK 버전이 가른다**(Flink S3A=v1 무관 / Spark S3A·S3FileIO·pyiceberg=v2 해당) — 종전의
@@ -448,11 +448,11 @@ resources:
 요지만: 오퍼레이터는 CNPG(chart 0.29.0 = app 1.30.0), 서비스는 **`-rw`/`-ro`/`-r` 접미사**,
 크리덴셜은 **선언 시크릿 + `managed.roles`**(bootstrap은 초기화 1회라 회전이 안 된다),
 probe·RBAC·securityContext는 **CR에 쓰지 않는다**(오퍼레이터가 채운다), PVC는 **사후 확장 불가**,
-Dagster 메타 DB는 **새 클러스터에 없다**(구 클러스터의 `Database` CR 선언은 철거,
-Airflow 대체 결정 — [../argocd-gitops.md](../argocd-gitops.md) D6).
+Dagster 메타 DB는 **없다**(구 클러스터의 `Database` CR 선언은 철거 — [../argocd-gitops.md](../argocd-gitops.md) D6,
+호스트 Dagster도 #337로 철거).
 
 ## 참고
 
 외부 공식 문서는 **[`../references.md`](../references.md)에 단일 관리**한다 — URL을 여기 복제하지 않는다.
 이 문서와 직접 관련된 항목: Kubernetes(리소스·probe·ConfigMap/Secret·RBAC) · Helm ·
-dagster-k8s / Dagster Pipes · Apache Spark/Flink Kubernetes Operator · CloudNativePG · kind.
+Apache Spark/Flink Kubernetes Operator · CloudNativePG · kind.

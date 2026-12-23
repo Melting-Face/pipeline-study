@@ -27,9 +27,9 @@
 
 | 문서 | 역할 | 다루는 결정 |
 | --- | --- | --- |
-| [전체 아키텍처](architectures/overview.md) | 현행 배치와 데이터 흐름 | Airflow · dbt · Trino · Iceberg · SeaweedFS 스택, gold → Discord 발신, 철거 대상(Dagster) |
+| [전체 아키텍처](architectures/overview.md) | 현행 배치와 데이터 흐름 | Airflow · dbt · Trino · Iceberg · SeaweedFS 스택, gold → Discord 발신 |
 | [Airflow](architectures/airflow.md) | 클러스터 안 오케스트레이터 — 보안 데이터셋의 적재·dbt 변환·알림 발신을 실행한다 | 클러스터 안 정기 실행 주체 · executor · 메타 DB 위치 |
-| [Dagster](architectures/dagster.md) | 호스트에서 도는 오케스트레이터 — 동결 데이터셋의 적재·dbt 자산과 Iceberg 유지보수 잡을 정의한다 | 배치 결정 기록(in-cluster는 철거, 현행은 호스트) |
+| [Dagster](architectures/dagster.md) | 철거됨(#337) — 마지막 판본은 커밋 `ea3aee9` | 배치 결정 기록(in-cluster 철거 → 호스트 → 전체 철거) |
 | [Trino](architectures/trino.md) | silver/gold 변환 — dbt가 k8s Trino에서 SQL을 실행하고, Trino는 Iceberg 유지보수도 맡는다 | 채택(재설계의 제거 결정 번복) |
 | [Spark](architectures/spark.md) | 대용량 배치 엔진 — Spark Operator가 `SparkApplication`을 실행한다 | 재설계 컴퓨트 |
 | [Flink](architectures/flink.md) | 스트림 엔진 PoC — Iceberg 스트리밍 읽기, 세션 클러스터는 쓸 때만 띄운다 | 재설계 컴퓨트 |
@@ -39,7 +39,7 @@
 | [Terraform](architectures/terraform.md) | 스택 A(클러스터·S3) · 스택 B(ingress·ArgoCD) | 폭발반경 기준 스택 분할 |
 | [오퍼레이터 3종](architectures/operators.md) | Spark·Flink·CNPG 오퍼레이터 — CR 한 장으로 엔진과 카탈로그 DB를 선언한다 | **왜 셋 중 둘만 전용 이미지를 굽는가**(판단축은 런타임의 확장 적재 방식) |
 | [모니터링·관측](architectures/monitoring.md) | 클러스터 안 메트릭 수집 | Grafana·Loki 등을 **지금 쓰지 않는 이유**, Robusta의 **채택 선행조건** |
-| [Docker/Compose](architectures/docker.md) | 호스트 보조 서비스 — `compose.yml`의 `profiles`로 전부 opt-in 기동한다 | 현행 채택 |
+| [Docker](architectures/docker.md) | 컨테이너 이미지 빌드 — Airflow·Spark·Flink·Kafka Connect 러너 이미지를 굽는다(compose는 철거) | 이미지 빌드 채택, compose 철거(#337) |
 | [OCI + Terraform + k3s](architectures/oci.md) | 쓰지 않는다(보류) — 대신 로컬 kind on Podman | 클라우드 이행 경로 |
 | [Kafka](architectures/kafka.md) | 쓰지 않는다 — 대신 Iceberg bronze 스트리밍 읽기가 스트림 소스다 | 미도입 유지. 근거 인덱스와 재검토 트리거 |
 | [DuckDB](architectures/duckdb.md) | 쓰지 않는다 — 대신 조회 엔진은 k8s Trino | 인프로세스 OLAP 미채택 |
@@ -72,7 +72,7 @@
 | ↳ [로컬 Kubernetes 손으로 올리기](setup/local-k8s.md) | 층별 podman·terraform·kubectl 명령, 생기는 것·확인·단축, 내리기 |
 | ↳ [시장 데이터 키 발급](setup/market-data-keys.md) | 외부 API 키 절차·무료 플랜 한계·**재배포 금지**·뉴스 축 폴백 |
 | [노트북](../notebooks/README.md) | Jupyter Lab 실행·Trino 접속·셀 출력 통제 |
-| [환경변수·운영 정책](operations.md) | `.env`→compose→`EnvVar` 전파 체인, 보존 정책, 토큰 비용 계측, 클러스터 재생성 |
+| [환경변수·운영 정책](operations.md) | `.env` 소비처와 전파 체인, 보존 정책·Iceberg 유지보수, 토큰 비용 계측, 클러스터 재생성 |
 | [리소스 산정](resource-sizing.md) | 호스트 자원에 따른 서비스 옵션 조정 |
 
 ## 3. 기여자·에이전트용 규칙
@@ -87,7 +87,7 @@
 | [Git 워크플로](conventions/git.md) | 브랜치·커밋 단위·**worktree 의무화**(루트는 읽기 전용) |
 | [Python](conventions/python.md) | ruff·타입 힌트·예외·의존성·스크립트 절차형 |
 | [Airflow](conventions/airflow.md) | **새 데이터셋은 Airflow 전용** · 로직은 `lakehouse` 순수 패키지, DAG는 배선 · 무변경 스킵 마커 |
-| [Dagster](conventions/dagster.md) | 함수형 에셋 정의·메타데이터·잡·스케줄 · 호스트 실행(철거 대상) |
+| [Dagster](conventions/dagster.md) | 철거 기록(#337) — 살아남은 규칙이 옮겨 간 위치 |
 | [dbt](conventions/dbt.md) | 레이어링·네이밍·테스트·sqlfluff·**방언 흡수** |
 | [데이터 품질](conventions/data-quality.md) | 품질 6차원·실패 시 **차단/경고/관측** 3등급·보증 범위 |
 | [분석](conventions/analysis.md) | gold / 노트북 / 리포트 **3층 분리**와 배치 기준 |

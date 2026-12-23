@@ -131,7 +131,7 @@ OSS 릴리스가 멈춰 있고 analytics가 기본 on이라 후보에서 뺀다.
 | --- | --- | --- | --- |
 | 무엇을 먹나 | 로그 | 메트릭 | Prometheus **알림** |
 | 그 먹이가 지금 있나 | ✅ 있다 | ✅ 이미 노출 중인 엔드포인트만 붙였다 | △ 규칙 1건·수신 채널 없음(채택 결정의 선행조건 ③) |
-| 붙이면 즉시 보이는 것 | Flink 오퍼레이터 메트릭(현재 로그에만 있어 질의 불가)·Dagster 스텝 로그 | 컨테이너 사용량(cAdvisor)·S3·Spark Operator·카탈로그 DB | 없음 |
+| 붙이면 즉시 보이는 것 | Flink 오퍼레이터 메트릭(현재 로그에만 있어 질의 불가)·Airflow K8s 태스크 로그(파드 회수와 함께 사라짐) | 컨테이너 사용량(cAdvisor)·S3·Spark Operator·카탈로그 DB | 없음 |
 | 자원 선언 | ❌ 전부 `{}` | ✅ server·사이드카 모두 선언(초기값) | ✅ 채워져 있음 |
 
 ⇒ **권고 순서는 ① Prometheus 정리 ② Loki ③ Robusta 보류**였고 ①을 마쳤다 —
@@ -163,11 +163,10 @@ Robusta 외부 전송 0 구성의 설정 키 · `grafana/loki`와 `grafana-commu
   그 뒤엔 **수집기가 compose를 보고 K8s를 놓쳤다** → **안 보는 것을 본다고** 판정.
   **원인은 같다 — 같은 서비스가 두 환경에 이중으로 존재했다.** 그래서 정본을 되돌리며 K8s 사본
   (`k8s/seaweedfs.yaml`)은 **정의째 철거**했다 — 남겨 두면 같은 이름으로 답하는 레거시가 다시 생긴다.
-  📌 **같은 축이 하나 더 생겼다 — Dagster다.** in-cluster로 옮기면서 compose의
-  `dagster-webserver`·`dagster-daemon`·`postgres`를 **`profiles`로 내려** 기본 `up`에서 뺐다.
-  정의를 남긴 것은 롤백을 위해서지만, 그것이 곧 **동시에 띄울 수 있다는 뜻**이다.
-  판정 시 확인할 것은 셋 — 호스트 3000 리스너 부재 · compose 컨테이너 부재 ·
-  Ingress `/server_info`가 **버전 JSON**을 돌려주는 것(200만으로는 판별이 안 된다).
+  📌 **같은 축이 하나 더 있었다 — Dagster다.** in-cluster로 옮기면서 compose의
+  `dagster-webserver`·`dagster-daemon`·`postgres`를 **`profiles`로 내려** 기본 `up`에서 뺐고,
+  정의를 남긴 것은 롤백을 위해서였지만 그것이 곧 **동시에 띄울 수 있다는 뜻**이었다.
+  #337로 compose와 Dagster 정의를 모두 지워 이 이중 존재는 끝났다(꺼진 컨테이너가 호스트에 남아 있을 수는 있다).
   ⚠️ 그리고 갈리는 것이 하나 더 있다. **발견 경로**다. 그때는 사람이 그 자리에서 한 번
   데었기 때문에 드러났지만, 지금 그 자리에서 답하는 것은 **초록불을 띄우는 수집기**다.
   ⚠️ 이것을 *결정*으로 적어 둔 문장은 찾지 못했다.
@@ -191,15 +190,10 @@ Robusta 외부 전송 0 구성의 설정 키 · `grafana/loki`와 `grafana-commu
   [../resource-sizing.md](../resource-sizing.md)가 정본이다.
 - **Flink 오퍼레이터 메트릭은 로그로만 나간다**(slf4j 리포터, 5분 간격). 값은 남지만
   시계열로 질의할 수 없고, 로그 보존 정책([../operations.md](../operations.md) §2)의 수명을 따른다.
-- **Dagster 쪽 관측은 실행 기록에 의존한다** — `run_monitoring`은 **켜지 않았다**.
-  한때 「`DefaultRunLauncher`라 켜면 `NotImplementedError`」로 적었으나 dagster 1.12에서는 거짓이다 —
-  health check만 건너뛰고 나머지는 돈다([dagster.md](dagster.md) §run 고아).
-  어느 쪽이든 health check가 없으니 대가는 daemon 재시작 시 진행 중 run이 `STARTED`로 고아가 되는 것이다.
-  `compute_logs`는 기본값(Local)에서 **`S3ComputeLogManager`로 바뀌었다** — webserver와 daemon이
-  다른 파드라 로컬 디스크로는 UI에 스텝 로그가 영영 안 보였다.
-  ⚠️ **그 업로드 실패는 run 상태에 나타나지 않는다** — Dagster가 예외를 삼키므로 `RUN_SUCCESS`인 채
-  로그만 사라진다(실발생). 관측 경로 확인은 **버킷을 직접 보는 것**이다.
-  자산 단위 관측은 머티리얼라이즈 메타데이터가 담당한다([../conventions/dagster.md](../conventions/dagster.md)).
+- **(철거) Dagster 쪽 관측** — #337로 Dagster를 지워 관측 대상이 없다. 남는 교훈 하나:
+  Dagster `S3ComputeLogManager`의 업로드 실패는 run 상태에 나타나지 않았다 — 예외를 삼켜 `RUN_SUCCESS`인 채
+  로그만 사라졌다(실발생). **실행 상태 초록이 로그 착지를 보증하지 않으니 착지 지점을 직접 본다.**
+  철거 전 서술은 [커밋 `ea3aee9`의 이 문서](https://github.com/Melting-Face/pipeline-study/blob/ea3aee9/docs/architectures/monitoring.md).
 - 🔴 **관측 도구가 데이터 반출 경로가 될 수 있다.** Robusta 평가에서 드러난 축이다 —
   OSS는 CLI/API까지이고 웹 UI·봇·자동 triage는 **Platform(SaaS 또는 Self-Hosted) 전용**인데,
   **어떤 데이터가 나가는지 공식 문서에 명시가 없다**(2회 재확인으로 부재 확인. 있는 것은
@@ -229,7 +223,6 @@ Robusta 외부 전송 0 구성의 설정 키 · `grafana/loki`와 `grafana-commu
 - Prometheus Operator(ServiceMonitor·PodMonitor 제공 주체): https://prometheus-operator.dev/
 - Kubernetes SIGs — metrics-server: https://github.com/kubernetes-sigs/metrics-server
 - Apache Flink Kubernetes Operator(메트릭 리포터 설정): https://nightlies.apache.org/flink/flink-kubernetes-operator-docs-main/
-- Dagster 문서(`run_monitoring`·`compute_logs` 설정): https://docs.dagster.io/
 - Grafana Loki — 배포 모드(monolithic 권장 규모·SSD 제거 예정): https://grafana.com/docs/loki/latest/get-started/deployment-modes/
 - Grafana Loki — monolithic Helm 설치(단일 replica가 띄우는 컴포넌트 목록): https://grafana.com/docs/loki/latest/setup/install/helm/install-monolithic/
 - Grafana Loki — Helm `values.yaml`(`resources` 기본값 원문): https://github.com/grafana/loki/blob/main/production/helm/loki/values.yaml

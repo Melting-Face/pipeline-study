@@ -160,6 +160,10 @@ fetch_trending ──▶ write_raw(outlet RAW_ASSET) ──▶ load_bronze
 
 ## 5. dbt 연결과 lineage
 
+> ⚠️ **이 절의 Dagster 쪽 설계(L1 `AssetSpec`·`@dbt_assets` 소유·고아 검사)는 Dagster 철거(#337)로 무효다.**
+> source 정의는 유효하다. dbt 모델 소유와 lineage는 구현 착수 때 Airflow Cosmos DAG 기준으로 다시 정한다
+> ([`../conventions/airflow.md`](../conventions/airflow.md) §2).
+
 - **source**: `models/github_trending/source.yml`, source 이름 `github_trending`, `schema: github_trending`,
   테이블 `trending_repos`. `database:`는 쓰지 않는다(`conventions/dbt.md` §dbt 타깃).
 - **lineage는 Dagster에 명시 external 자산을 둔다.** `defs/github_trending/assets.py`에
@@ -268,11 +272,11 @@ left join snapshots as prev
 | V6 | 체크섬 무손상 | 적재 뒤 **다른 프로세스**(Trino 조회, boto3로 `metadata.json` 첫 바이트)로 읽는다 | 손상은 쓰기가 아니라 다음 읽기에서 드러난다(`checksum.md` §1) |
 | V7 | 카탈로그 공유 | Trino `iceberg` 카탈로그에서 테이블이 보인다 | — |
 | V8 | dbt | `dbt parse` → `dbt build --select fqn:github_trending --target dev`, source 테스트 통과. 차분 로직은 `unit_tests:`의 합성 입력(연속일·하루 건너뜀)으로 | 건너뛴 날이 `NULL`이 아니라 값으로 나오는 변이(`lag()`)에서 단위 테스트가 FAIL. 클러스터에 중복 행을 만들어 대조하지 않는다 |
-| V9 | lineage | `dg check defs` 후 고아 0건, `trending_repos`의 자식에 차분 모델 | `source.yml` 키를 일부러 틀리면 고아 1건 |
+| V9 | lineage | ~~`dg check defs` 후 고아 0건~~ — Dagster 철거(#337)로 대상 없음. lineage는 V8의 `dbt parse`·source 테스트가 본다 | — |
 | V10 | Secret | `k8s-secrets.sh` 재실행이 멱등이고 쌍 불일치를 거부한다 | 한쪽만 바꾼 상태에서 실패해야 한다 |
 | V11 | 거버넌스 | 적재 로그·`schema.yml`·PR 본문에 저장소 단위 값이 없다 | `reviewer` 체크리스트 E |
 
-- V1~V4·V9는 실인프라가 필요 없다. V5~V8·V10은 클러스터에 붙는 **수동 관문**이고, 쓰는 대상은
+- V1~V4는 실인프라가 필요 없다(V9는 철거로 대상 없음). V5~V8·V10은 클러스터에 붙는 **수동 관문**이고, 쓰는 대상은
   `github_trending` 네임스페이스 하나다. 음성 대조로 클러스터에 깨진 상태(append 중복·손상 객체)를 만들지 않는다.
 - 테이블 삭제·카탈로그 행 정리가 필요해지면 비가역 게이트(`docs/risk.md` §4)를 따른다.
 

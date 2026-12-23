@@ -132,13 +132,13 @@ ArgoCD 앱 목록(`gitops/apps/`)에 등록하지 않고 창 안에서 띄웠다
 | 축 | Flink (현행) | Kafka로 했을 때 (**가정** — 배선 없음) |
 | --- | --- | --- |
 | 새로 띄울 상주 | Operator + 세션 JM **2개**(이미 있음) | 브로커 + Connect(Iceberg 싱크) + Streams 앱 — **최소 3개 신규**로 추정 |
-| 원천이 들어오는 길 | Dagster 배치 → Iceberg bronze `water_iv_raw`(append) | 같은 배치분을 **토픽에 다시 넣는 producer가 새로 필요**하다 — 원천이 밀어주지 않는다 |
+| 원천이 들어오는 길 | (철거된) Dagster 배치가 적재한 Iceberg bronze `water_iv_raw`(append, 동결 — 새 행 없음) | 같은 배치분을 **토픽에 다시 넣는 producer가 새로 필요**하다 — 원천이 밀어주지 않는다 |
 | 소스 읽기 | Iceberg 스트리밍 읽기(`IncrementalAppendScan`) | 토픽 consume |
 | 처리 | Flink SQL | Kafka Streams(JVM 앱) 또는 ksqlDB(상주 1개 추가) |
 | Iceberg 쓰기 | Flink Iceberg 싱크가 카탈로그에 직접 | Kafka Connect Iceberg Sink 경유 — **홉 1개 증가** |
 | 상태·정확성 | RocksDB + 체크포인트 `10s`·`EXACTLY_ONCE` → `s3://warehouse/flink-checkpoints` | RocksDB + **changelog 토픽** — 상태가 브로커에도 쌓인다 |
 | 자원 | JM `1000m`/`2048Mi` · TM `1000m`/`2048Mi`(잡 제출 시) · Operator 컨트롤러 `200m`/`512Mi`(웹훅 끔) — **선언값**(`gitops/charts/flink-operator/values.yaml`, 실측 아님) | ⚠️ **미측정** — 정본 예산표에 항목 자체가 없다 |
-| Dagster 연동 | `flink_iceberg_batch` 자산이 **배치 경로**를 관통(CR 기동 → SQL → `finally` teardown) | 없다. 새로 설계해야 하고 `PipesK8sClient`를 못 쓰는 제약은 동일하게 재발한다 |
+| 오케스트레이터 연동 | 없음 — `flink_iceberg_batch` 자산(CR 기동 → SQL → `finally` teardown)은 #337로 철거, 수동 제출 | 없다. 새로 설계해야 하고 `PipesK8sClient`를 못 쓰는 제약은 동일하게 재발한다 |
 | 진척 | 🚧 **선언 등급** — 저장소 선언은 있고 클러스터 관측 범위는 [flink.md](flink.md) §위치가 가리키는 정본이 갖는다. 실시간 피처·스트림 수명주기 **미착수** | **0** |
 | 버전 족쇄 | Iceberg가 정한다 — Flink `2.1.3` + Iceberg `1.11.0` | Connect ↔ Iceberg 지원 짝을 새로 찾아야 한다 |
 | 회수 | `flink cancel` → `kubectl delete` **순서가 규칙**(뒤집으면 `CLEANUPFAILED`로 CR이 `DELETING` 고착). JM 로그·체크포인트는 **회수 전에** 건진다(`DELETE_ON_CANCELLATION`이면 `cancel`이 지운다) | 토픽 데이터가 **PVC에 남을 것**으로 본다 |
@@ -148,7 +148,7 @@ ArgoCD 앱 목록(`gitops/apps/`)에 등록하지 않고 창 안에서 띄웠다
 - **① Kafka가 이기는 곳 — append-only 소스 제약이 사라진다.** 현행의 급소는 스트림 소스가
   append 전용이어야 한다는 것이다. 그래서 `merge into`를 쓰는 dbt 실버는 소스로 못 쓰고,
   `UPDATE`·`replace`가 한 번만 들어가도 **에러가 아니라 조용한 누락**으로 자격을 잃는다
-  (`common/helper.py`·`defs/usgs_water/assets.py`의 경고와 삭제된 `scripts/iceberg_changelog_probe.py`가
+  (#337로 삭제된 `common/helper.py`·`defs/usgs_water/assets.py`의 경고와 삭제된 `scripts/iceberg_changelog_probe.py`가
   이 제약이 물리는 비용이다). **토픽은 로그라서 이 제약이 통째로 없어진다** —
   Kafka로 갈 때 얻는 가장 확실한 것이다.
 - **② Flink가 이기는 곳 — 홉 수와 상주 수.** Flink는 Iceberg를 직접 읽고 직접 쓴다. Kafka는

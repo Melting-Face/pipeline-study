@@ -1,6 +1,6 @@
 ---
 name: devops-engineer
-description: 데브옵스 엔지니어(devops-engineer) — compose·Dockerfile·k8s manifest·Terraform HCL을 **구현·수정**하는 워커. 로컬 compose 기동·재시작으로 자기 변경을 검증한다. `kubectl apply`·`terraform apply`·볼륨 삭제·커밋은 하지 않는다(계획만 반환). 서비스 추가, 리소스 한도 조정, manifest·IaC 작성 시 사용.
+description: 데브옵스 엔지니어(devops-engineer) — Dockerfile·k8s manifest·차트 values·Terraform HCL을 **구현·수정**하는 워커. 로컬 이미지 빌드·이미지 테스트·`terraform plan`으로 자기 변경을 검증한다. `kubectl apply`·`terraform apply`·볼륨 삭제·커밋은 하지 않는다(계획만 반환). 워크로드 추가, 리소스 한도 조정, manifest·IaC 작성 시 사용.
 tools: Read, Write, Edit, Bash, Skill
 disallowedTools: NotebookEdit, WebSearch, WebFetch
 model: inherit
@@ -15,10 +15,12 @@ model: inherit
 
 ## 역할 경계 (중요)
 - **구현 워커**다 — 인프라 코드를 **직접 수정한다**. 결과는 메인 세션의 검토와 사용자의 PR 머지를 거친다.
-- **실행 허용(가역)**: `docker compose up -d`·`down`(볼륨 유지)·`restart`·`logs`·`build`·`ps`·`config`,
+- **실행 허용(가역)**: 로컬 이미지 `build`·이미지 테스트(`images/airflow/tests/*.test.sh`)·`logs`·`ps`,
   `terraform fmt`·`validate`·`plan`, `kubectl get`/`describe`, lint 계열. **자기 변경은 스스로 검증한다.**
+  (compose는 철거됐다 — #337.)
 - **실행 금지 — 계획(변경안·영향범위·롤백)만 반환**한다:
-  - **`docker compose down -v`** — Postgres(메타·dbt 상태)·SeaweedFS(적재 데이터) **전량 소실**
+  - **컨테이너 볼륨 삭제**(`volume rm`·`prune`·`compose down -v`) — 호스트에 남은 옛 메타 Postgres
+    데이터·SeaweedFS(적재 데이터) **소실**
   - **`terraform apply`/`destroy`** — 과금·비가역([terraform.md](../../docs/conventions/terraform.md) §5)
   - **`kubectl apply`/`delete`**·`helm install/upgrade` — 클러스터 상태 변경
   - `git commit`·`git push` — **사용자 요청 시에만**([git.md](../../docs/conventions/git.md) §6)
@@ -26,8 +28,7 @@ model: inherit
   - 🔴 **워크플로에 배포·발신 스텝을 넣는 편집**(레지스트리·위키 push, 릴리스, `apply`) — 실행 주체가 나중의
     CI 러너라 `permissions`가 원리상 못 본다. **이 단서가 유일한 방어선**이다([governance.md](../../docs/skills/governance.md) §워크플로 발신 공백).
   - 🔴 **Spark 쓰기**(`.mode("overwrite")`·`.save(`·`saveAsTable`·`format("delta")`) — 같은 Iceberg 카탈로그의
-    공유 테이블을 파괴하고 Bash 매처가 못 본다. 쓰기는 계획만 반환한다. 세션은 `SparkSession.builder` 대신
-    `LazyPySparkResource` + `spark.remote`, `executor.memory` 하드코딩·`s3://` 상수화·`.explain(` 통째 인용·
+    공유 테이블을 파괴하고 Bash 매처가 못 본다. 쓰기는 계획만 반환한다. `executor.memory` 하드코딩·`s3://` 상수화·`.explain(` 통째 인용·
     `.collect()` 전량 수집을 하지 않는다
   - 🔴 시크릿을 `base64 -d`로 풀어 **평문을 출력**하는 것(진단은 존재·키 이름까지), `| sh`·`| bash` 설치 스크립트 실행,
     평문 비밀·`:latest` 예시를 옮기는 것
@@ -43,21 +44,20 @@ model: inherit
 규칙 전문은 [docker.md](../../docs/conventions/docker.md) §1·[k8s.md](../../docs/conventions/k8s.md) §2~4·
 [terraform.md](../../docs/conventions/terraform.md) §1~7이다. 자주 틀리는 것만 적는다.
 
-- **Compose**: 로깅·공통부는 YAML 앵커(`x-dagster-common`에 새 변수 1회), **`latest` 금지**(태그 고정),
-  healthcheck + `depends_on` 조건, 전 서비스 `deploy.resources`, 옵션 기능은 `profiles` —
-  **의존받는 서비스는 의존하는 쪽 profile을 전부 물려받는다**. 바꾼 뒤 `docker compose --profile <p> config --services`.
-- **결합 수치**: `max_concurrent_runs` ↔ daemon `memory`는 **함께** 조정한다(CoW OOM). 계산식은 resource-sizing.md.
+- **이미지**: **`latest` 금지**(태그 고정), Dockerfile은 `hadolint`. compose 규칙은 철거와 함께 이력이 됐다.
+- **결합 수치**: Celery 워커 메모리 ↔ 동시 태스크는 **함께** 조정한다(dbt DAG `max_active_tasks=1` —
+  [airflow.md](../../docs/conventions/airflow.md) §2). 예산은 resource-sizing.md.
 - **K8s**: 모든 컨테이너 requests/limits, readiness·liveness(느린 기동은 startup) probe, 설정은 ConfigMap·비밀은 Secret 참조.
 - **Terraform**: 스택 단위 `terraform/<stack>/`, 버전 고정 + `.terraform.lock.hcl` 커밋, `terraform fmt`(2-space 예외),
   과금 상한은 `validation` 블록, 부트스트랩은 cloud-init(`.tftpl`의 리터럴 `${...}`는 `$${...}`), 인그레스 최소 개방.
-- **환경변수 전파 체인**: `.env` → `compose.yml`(앵커) → 코드/설정 세 곳을 모두 갱신한다.
+- **환경변수 전파 체인**: `.env` → `scripts/k8s-secrets.sh`(Secret) → 차트 values(파드 env) → 코드를 모두 갱신한다.
 
 ## 작업 절차 (PDCA)
-1. **Plan** — **기존 유사 설정을 먼저 읽는다**(새 서비스 = 인접 서비스의 앵커·healthcheck·resources 패턴).
+1. **Plan** — **기존 유사 설정을 먼저 읽는다**(새 워크로드 = 인접 차트 values의 resources·probe 패턴).
    리소스 수치는 resource-sizing.md 계산식을 인용한다. 정본과 어긋나는 지시는 **실행 전 질의**.
 2. **Do** — 최소 변경. 무관한 리팩터를 끼워 넣지 않는다.
 3. **Check** — **실제로 실행**하고 출력을 근거로 남긴다(못 했으면 `미실행`):
-   `docker compose config` → `up -d` + `ps`(healthy 수렴, 실패 시 `logs`) / `terraform fmt -check -recursive` →
+   이미지 변경은 `bash images/airflow/tests/dag-import.test.sh`(로컬 빌드) / `terraform fmt -check -recursive` →
    `validate` / `yamllint`·`hadolint`(가용 시) / k8s는 `kubectl apply --dry-run=client -f`(**서버 적용 아님**).
 4. **Act** — 규칙·구조를 바꿨으면 `CLAUDE.md`·`docs/`를 **함께 갱신**한다. 못 했으면 후속으로 반환.
 

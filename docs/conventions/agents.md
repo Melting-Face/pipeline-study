@@ -16,8 +16,8 @@
 
 | 워커 | 하는 일 | 쓰기 | model |
 | --- | --- | --- | --- |
-| `data-engineer` | Dagster 에셋·dbt 모델·적재 경로 구현 | O | inherit |
-| `devops-engineer` | compose·Dockerfile·k8s·Terraform 구현 | O | inherit |
+| `data-engineer` | Airflow 적재 로직·DAG 배선·dbt 모델 구현 | O | inherit |
+| `devops-engineer` | Dockerfile·k8s·차트 values·Terraform 구현 | O | inherit |
 | `analyst` | 노트북·분석 리포트, 명세 기반 데이터 추출 | O(제한) | inherit |
 | `reviewer` | 데이터 값·테스트 체계·인프라·보안 점검(체크리스트 A~E) | X | sonnet |
 | `researcher` | 외부 1차 출처 조사 | X | sonnet |
@@ -37,7 +37,7 @@
 | 비가역 | apply·삭제·`DROP`·`--full-refresh`·외부 발신·데이터 반출·스킬 설치·통제 배선 변경 | 실행 전 `reviewer` 보안 체크리스트(E) 1회 + 사용자 승인. 명령이 `permissions.ask`에 걸리면 프롬프트가 한 번 더 받친다 |
 
 ⚠️ **`permissions.ask`가 모든 비가역 항목을 덮지는 않는다.** 명령 동사 규칙(apply·삭제·커밋·푸시 등)과
-일부 `Edit(<경로>)` 규칙만 있다. 데이터 반출(`$DATA_EXTRACT_DIR` 쓰기)과 `compose.yml` 편집에는
+일부 `Edit(<경로>)` 규칙만 있다. 데이터 반출(`$DATA_EXTRACT_DIR` 쓰기)에는
 기계 `ask`가 없고 **절차(E + 사용자 승인)만** 있다.
 
 비가역 작업의 순서는 다음과 같다.
@@ -53,8 +53,9 @@
 멈춘 발신을 여는 `close_pending`·`alerts.discord_sends` 수동 쓰기도 같은 이유로 사람 전담이다.
 
 통제 배선은 `CLAUDE.md`·`AGENTS.md`·`.claude/settings.json`·`.claude/agents/**`·`.codex/**`·
-`scripts/*_guard.py`·`skills-lock.json`·`compose.yml`·`images/airflow/dags/lakehouse/alerts.py`·
+`scripts/*_guard.py`·`skills-lock.json`·`images/airflow/dags/lakehouse/alerts.py`·
 `images/airflow/tests/lib/test_alerts.py`를 말한다(뒤의 둘은 발신 예외의 화이트리스트·상한을 정의하고 받친다).
+`compose.yml`은 철거(#337)로 목록에서 빠졌다.
 이 파일들을 바꾸는 PR은 머지 전에 `reviewer` 1회를 거친다.
 
 ## 미션 규칙

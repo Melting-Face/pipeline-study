@@ -1,19 +1,20 @@
 # 리소스 산정 (resource sizing)
 
-호스트(Docker)에 할당된 CPU·메모리에 맞춰 각 서비스의 옵션을 조정한다.
-**서비스 메모리 한도의 합 ≤ 호스트 RAM − OS/버퍼 여유(약 1~2 GB)** 를 유지한다.
+Podman VM(kind 클러스터)과 호스트에 할당된 CPU·메모리에 맞춰 각 컴포넌트의 옵션을 조정한다.
+**컴포넌트 메모리 한도의 합 ≤ 할당 가능량(Allocatable) − 여유** 를 유지한다.
 
-> 조정 지점은 이 문서에서 한곳으로 관리하고, `compose.yml`의 `deploy.resources`와
-> 각 서비스 설정 파일을 함께 맞춘다. (단순함·명시적 — [philosophy.md](philosophy.md))
+> 조정 지점은 이 문서에서 한곳으로 관리하고, 차트 values의 `resources`와
+> 각 컴포넌트 설정 파일을 함께 맞춘다. (단순함·명시적 — [philosophy.md](philosophy.md))
 
-> **문서 구성**: 아래 "Kubernetes 재설계 시나리오"는 **목표(이행) 배분**([redesign.md](redesign.md)),
-> 그 이후 섹션(Dagster·Postgres…)은 **현행 compose 배분**이다. compose Trino는 철거했다 —
-> 현행 Trino는 §(B)의 k8s coordinator다.
+> **문서 구성**: 아래 "Kubernetes 재설계 시나리오"가 **현행 배분**이다([redesign.md](redesign.md)).
+> 그 이후 섹션은 Postgres·SeaweedFS 튜닝 지점과 호스트 프로파일이다. compose 배분(호스트 Dagster·메타 Postgres)은
+> Dagster 철거(#337)와 함께 지웠다 — 마지막 판본은
+> [resource-sizing.md @ ea3aee9](https://github.com/Melting-Face/pipeline-study/blob/ea3aee9/docs/resource-sizing.md).
 
 ## Kubernetes 재설계 시나리오 (kind + Podman) 🚧
 
-> 대상: [redesign.md](redesign.md)의 목표 토폴로지. **Dagster는 새 클러스터에 배포하지 않고**(호스트 실행),
-> 컴퓨트·데이터 서비스와 GitOps 컨트롤러(ArgoCD)만 로컬 K8s(kind on Podman)에 둔다. 컴퓨트는
+> 대상: [redesign.md](redesign.md)의 목표 토폴로지. 오케스트레이터(Airflow)·컴퓨트·데이터 서비스와
+> GitOps 컨트롤러(ArgoCD)를 로컬 K8s(kind on Podman)에 둔다(호스트 Dagster는 철거 — #337). 컴퓨트는
 > **Spark(배치) / Flink(스트리밍)** 2엔진이며,
 > 실측으로 **시분할 → 동시 기동**으로 규약이 바뀌었다([conventions/k8s.md](conventions/k8s.md) §9-3).
 
@@ -72,8 +73,8 @@ kubectl get node -o jsonpath='{.items[0].status.allocatable}'       # cpu / memo
 - **호스트 headroom**: VM이 가져간 몫은 **호스트에서 통째로 빠져나간다.** 남는 것으로 macOS와
   (옵션) Jupyter가 함께 돌아야 한다 → **아래 (D) 호스트 축**.
   **메모리를 VM에 더 준 대가는 호스트 축에서 나간다** — 이 배분은
-  *"Dagster를 호스트에서 돌리되 그 부하가 VM 밖"* 이라는 전제를 지금은 쓰지 않는다 —
-  호스트 Dagster를 켜면 그만큼 호스트 몫이 더 든다.
+  *"Dagster를 호스트에서 돌리되 그 부하가 VM 밖"* 이라는 옛 전제를 쓰지 않았고,
+  호스트 Dagster는 철거됐다(#337).
   ⚠️ **호스트 총량은 사람마다 다르므로 여기 적지 않는다** — 자기 값으로 계산한다.
 - **disk 93 GiB**(≈100 GB 십진, 선언값): SeaweedFS(원천 csv.gz + Iceberg parquet) + 이미지 레이어 대비.
   ⚠️ **디스크는 세 값이 각각 다른 것을 센다** — `df`는 노드 디스크 전체
@@ -222,10 +223,7 @@ Allocatable이 커져 **메모리 %만** 내려간다. **CPU %는 CPU 분모가 
    **Redpanda는 미도입 유지**로 결정됐다(스트림 소스가 Iceberg bronze 스트리밍
    읽기로 바뀜 — [architectures/flink.md](architectures/flink.md)). 이 다이얼은 **당분간 죽은 항목**이며,
    [conventions/k8s.md](conventions/k8s.md) §9-3 **경계 ③(Redpanda 도입 시 재계산)도 발동하지 않는다.**
-5. **★★★☆☆ `DAGSTER_MAX_CONCURRENT_RUNS`** — (호스트 Dagster 경로) daemon 프로세스 안의 run 동시성.
-   ⚠️ **회수 다이얼이 아니라 처리량 다이얼**이다 — 내려도 상주 자원은 줄지 않는다.
-   Dagster 자체는 오케스트레이터라 **회수 대상이 아니다**(내리면 스케줄·센서가 함께 멈춘다).
-   올릴 때는 daemon `limits.memory`를 아래 §Dagster 공식대로 **같은 커밋에서** 올린다.
+5. ~~`DAGSTER_MAX_CONCURRENT_RUNS`~~ — 호스트 Dagster 철거(#337)로 사라진 다이얼이다.
 
 > 🔴 **스트리밍은 동시 기동 허용의 전제를 깬다.**
 >
@@ -268,8 +266,8 @@ cgroup 직접 판독은 그 값을 대조할 때만 쓴다.
 ### (D) 호스트 축 — VM 밖의 예산
 
 **클러스터 예산만 보면 안 된다.** VM이 가져간 몫은 호스트에서 통째로 빠져나간다.
-**Dagster는 새 클러스터에 없고 호스트에서 돈다**(`host-dagster` profile) —
-상시 호스트 소비자는 macOS 자체와 (옵션) Jupyter이고, 재적재가 필요할 때 호스트 Dagster가 더해진다.
+상시 호스트 소비자는 macOS 자체, 스택 A의 SeaweedFS 컨테이너, (옵션) Jupyter다.
+호스트 Dagster는 철거됐다(#337) — 재적재 때 더해지던 호스트 소비자도 사라졌다.
 
 🔴 **산술상 잔여를 실제 여유로 읽지 않는다.** macOS는 **메모리 압축**으로 버티므로
 `unused`가 수백 MB만 남아도 동작한다 — 성립하는 것과 여유가 있는 것은 다르다.
@@ -313,96 +311,34 @@ done
 
 ## 조정 지점 요약
 
-| 서비스      | 핵심 조정 항목                                            | 위치                                              |
-| ----------- | -------------------------------------------------------- | ------------------------------------------------- |
-| `dagster`   | `max_concurrent_runs`, op 동시성, dbt `threads`           | `dagster.yaml`, `dbt_pipelines/profiles.yml`      |
-| `postgres`  | `shared_buffers`, `work_mem`, `max_connections`           | postgres command / `postgresql.conf`             |
-| `seaweedfs` | volume 수·인덱스 메모리                                   | `terraform/cluster/kind/main.tf`의 `docker_container.seaweedfs` command |
-| 공통        | CPU·메모리 한도                                           | `compose.yml` `deploy.resources.limits/reservations` |
+| 컴포넌트           | 핵심 조정 항목                                   | 위치                                              |
+| ------------------ | ------------------------------------------------ | ------------------------------------------------- |
+| dbt                | `threads`                                        | `dbt_pipelines/profiles.yml`                      |
+| 카탈로그 Postgres  | `shared_buffers`, `work_mem`, `max_connections`  | `gitops/charts/catalog-postgres/templates/cluster.yaml` |
+| `seaweedfs`        | volume 수·인덱스 메모리                          | `terraform/cluster/kind/main.tf`의 `docker_container.seaweedfs` command |
+| 클러스터 공통      | CPU·메모리 requests/limits                       | 각 차트 values의 `resources` — 배분은 §(B)        |
 
-## Docker 서비스 자원 한도 (compose)
+## 호스트 Dagster·compose 자원 (철거 기록)
 
-- compose v2는 비-swarm 환경에서도 `deploy.resources.limits`(cpus·memory)를 적용한다.
-- 모든 서비스 `limits.memory` 합이 호스트 RAM을 넘지 않도록 한다.
-
-## Dagster (동시성)
-
-- **run 수** — `dagster.yaml`의 `concurrency.runs.max_concurrent_runs`
-  : 동시 실행 run 수. 각 run은 별도 프로세스.
-  (현재 프로젝트는 구방식 `run_coordinator: QueuedRunCoordinator`의 `max_concurrent_runs: 10` 사용)
-- **op/asset 동시성** — `concurrency.pools.default_limit`(풀별 한도) 또는 job multiprocess executor `max_concurrent`
-  : 한 run 안에서 병렬 실행되는 op 수. 보통 CPU 코어 수에 맞춘다.
-- **dbt 병렬도** — `profiles.yml`의 `threads`. 엔진으로 보내는 동시 쿼리 수이고,
-  호스트별 권장은 아래 프로파일 표를 따른다.
-
-```yaml
-# dagster.yaml — 최신 동시성 블록
-concurrency:
-  runs:
-    max_concurrent_runs: 10
-  pools:
-    default_limit: 3
-```
-
-> 적재 헬퍼(`load_heavy_csv_gz_to_iceberg`)는 run당 메모리를 `chunk_rows`로 제어한다.
-> **run당 메모리 × `max_concurrent_runs` ≤ 호스트 RAM**이 되도록 둘을 함께 낮춘다.
-
-### daemon 메모리 계산 (multiprocess OOM 방지)
-
-`DefaultRunLauncher` + multiprocess executor는 run마다 daemon 컨테이너 안에서 **자식 프로세스를
-fork**한다. fork 순간 부모 메모리가 복사(Copy-on-Write)되므로 **피크 = 부모 + 자식 합산**이
-컨테이너 `memory` 한도를 넘으면 OOM Kill(SIGKILL)이 난다. 따라서 daemon `memory`는 다음으로 잡는다.
-
-```
-daemon 필요 메모리
-  = 데몬 기본(~300MB)
-  + max_concurrent_runs × run당 피크 메모리 × 1.5(여유율)
-
-예) bronze 적재(청크 스트리밍, 피크 ~500MB), concurrent=2:
-    300MB + 2 × 500MB × 1.5 = 1.8g → limit 2g
-예) 수백만 행 DataFrame 변환(피크 ~4GB), concurrent=2:
-    300MB + 2 × 4GB × 1.5 = 12.3g → limit 16g
-```
-
-**결정 절차**: ① 가장 메모리를 많이 쓰는 에셋을 특정 → ② (호스트면 `ps`/활동 모니터)
-또는 UI run 로그로 피크 추정 → ③ 위 공식 적용 → ④ 매니페스트의 **ConfigMap 값과 `resources`를 함께**
-수정 → ⑤ 실측 검증.
-
-**의존성 연동 규칙** — `max_concurrent_runs`와 daemon `memory`는 강결합이다.
-한쪽만 바꾸면 OOM 또는 낭비된 한도가 발생한다.
-⚠️ in-cluster Dagster 매니페스트는 철거됐다(복원하면 ConfigMap `DAGSTER_MAX_CONCURRENT_RUNS`와 daemon
-`resources.limits.memory`가 같은 파일에 있던 구조다). 지금은 호스트 실행분의 `.env`와
-`compose.yml`(`--profile host-dagster`)이 그 쌍이다. `dagster.yaml`은 값을 `env:`로 **참조만** 한다.
-
-| 변경 | 연동 필수 | 방향 |
-| --- | --- | --- |
-| `max_concurrent_runs` 증가 | daemon `memory` 재계산·상향, `cpus` 상향 | `dagster.yaml` → `compose.yml` |
-| `max_concurrent_runs` 감소 | daemon `memory`·`cpus` 하향 가능(절약) | `dagster.yaml` → `compose.yml` |
-| 데이터 집약 에셋 추가 | 피크 메모리 재추정 → daemon `memory` 재계산 | `assets.py` → `compose.yml` |
-| daemon `memory` 변경 | 호스트 가용 RAM·전체 서비스 합계 검증 | `compose.yml` 내부 |
-
-> 새 데이터 집약 에셋(수백만 행 변환·윈도잉 등)을 추가하면 위 계산을 재실행하고 리소스 설정을 갱신한다.
-> 단일 daemon이 모든 자식 프로세스의 메모리를 공유하므로, 규모가 커지면 `dagster-celery`(Worker 분리)·
-> `dagster-k8s`(run당 Pod)로의 전환을 검토한다.
+compose `deploy.resources`, Dagster 동시성(`max_concurrent_runs`·pool), daemon 메모리 계산(multiprocess fork의
+Copy-on-Write OOM)은 Dagster·compose 철거(#337)와 함께 대상이 사라졌다. 계산식과 연동 규칙의 마지막 판본은
+[resource-sizing.md @ ea3aee9](https://github.com/Melting-Face/pipeline-study/blob/ea3aee9/docs/resource-sizing.md)
+「Dagster (동시성)」이다.
 
 ## Postgres
 
-**두 벌**이고 성격이 다르다 — 자원도 따로 잡는다.
+메타 Postgres(호스트 compose)는 Dagster와 함께 철거됐다(#337). Airflow 메타는 CNPG 별도 롤·DB다
+([argocd-gitops.md](argocd-gitops.md) D6, 단일 서술 [operations.md](operations.md) §1-2).
+여기서 튜닝하는 대상은 카탈로그 Postgres다.
 
 | 대상 | 담는 것 | 위치 | 튜닝 지점 |
 | --- | --- | --- | --- |
-| 메타 Postgres | Dagster run·이벤트·스케줄 상태 | compose(호스트) | `compose.yml` / `postgresql.conf` |
 | 카탈로그 Postgres | Iceberg 테이블 메타(JDBC 카탈로그) | K8s(CNPG `Cluster`) | `gitops/charts/catalog-postgres/templates/cluster.yaml`의 `spec.postgresql.parameters` |
 
 - `shared_buffers` ≈ RAM × **0.25**, `work_mem`(정렬/조인 버퍼, 연결당), `max_connections`
-- 동시 run·pyiceberg 연결이 늘면 `max_connections`를 상향한다.
+- 동시 태스크·pyiceberg 연결이 늘면 `max_connections`를 상향한다.
 - 카탈로그 쪽은 **테이블 메타만** 담아 데이터가 작다 → `shared_buffers 128MB`로 충분하다.
-  접속자는 Dagster(pyiceberg)·Spark·Flink·dbt 4종이라 연결 수가 먼저 병목이 된다.
-- **메타 PG는 새 클러스터에 없다** — 구 클러스터의 CNPG `dagster` DB 선언은 철거됐고(롤만 남음)
-  Airflow 대체가 결정됐다 — [argocd-gitops.md](argocd-gitops.md) D6.
-  그동안 compose 실행은 compose `postgres`를 쓴다(단일 서술 [operations.md](operations.md) §1-2).
-  지금 이 클러스터의 연결 수는 카탈로그 접속자(pyiceberg·Spark·Flink·dbt)만 센다.
-  메타 축이 돌아오면 `max_connections`에 함께 센다.
+  접속자는 Airflow(pyiceberg)·Spark·Flink·dbt(Trino)라 연결 수가 먼저 병목이 된다.
 
 ## SeaweedFS
 
@@ -414,20 +350,16 @@ daemon 필요 메모리
 
 | 항목                                | 8 GB      | 16 GB     | 32 GB     |
 | ----------------------------------- | --------- | --------- | --------- |
-| dagster `max_concurrent_runs`       | 2         | 4         | 8         |
 | dbt `threads` (dev)                 | 2         | 4         | 8         |
-| postgres `shared_buffers`           | 256MB     | 512MB     | 1GB       |
 
-> 표는 출발점이며 실제 데이터량·쿼리 특성에 맞춰 조정한다.
-> 변경 시 `compose.yml`·`dagster.yaml`·`profiles.yml`을 함께 갱신한다.
+> 표는 출발점이며 실제 데이터량·쿼리 특성에 맞춰 조정한다. 변경 시 `profiles.yml`을 갱신한다.
+> Dagster `max_concurrent_runs`·메타 postgres `shared_buffers` 행은 철거(#337)와 함께 지웠다.
 
 ## 참고
 
 - Trino — Resource management properties: https://trino.io/docs/current/admin/properties-resource-management.html
 - Trino — Deploying Trino(JVM config): https://trino.io/docs/current/installation/deployment.html
-- Dagster — Managing concurrency: https://docs.dagster.io/guides/operate/managing-concurrency
 - PostgreSQL — Resource Consumption: https://www.postgresql.org/docs/current/runtime-config-resource.html
-- Docker Compose — deploy.resources: https://docs.docker.com/reference/compose-file/deploy/#resources
 - SeaweedFS — wiki: https://github.com/seaweedfs/seaweedfs/wiki
 - Apache Flink Kubernetes Operator — 리소스 설정: https://nightlies.apache.org/flink/flink-kubernetes-operator-docs-main/docs/custom-resource/overview/
 - podman machine init(자원 지정): https://docs.podman.io/en/latest/markdown/podman-machine-init.1.html

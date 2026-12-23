@@ -7,7 +7,7 @@
 ## 취약점 신고 (Reporting a Vulnerability)
 
 이 저장소는 **학습·연구용 데이터 파이프라인 스터디**이며 **배포된 서비스가 없다.**
-모든 구성요소는 로컬 개발 환경(Docker Compose · kind 클러스터)에서만 동작한다.
+모든 구성요소는 로컬 개발 환경(호스트 컨테이너 · kind 클러스터)에서만 동작한다.
 
 - **저장소 코드·설정의 결함**은 [GitHub Issues](https://github.com/Melting-Face/pipeline-study/issues)로 알려 주기 바란다.
 - **원천 데이터 취급·DUA 관련 문의**는 아래 [§0](#0-전제--이-프로젝트의-데이터-성격-중요)의 데이터 성격을 먼저 참고한다.
@@ -59,23 +59,25 @@ Credentialed Health Data License + DUA**(데이터 이용 협약, 재식별 시�
 
 ### 0-2. 원천 획득 크리덴셜 (PhysioNet)
 
-원천 다운로드가 파이프라인 안으로 들어오면서 **PhysioNet 계정이 런타임에 상주**하게 됐다.
-그 전에는 사람이 자기 브라우저로 받아 올렸으므로 크리덴셜이 저장소·클러스터 어디에도 없었다.
-**통제 대상이 하나 늘어난 것이고, 이 절이 그 선언이다.**
+원천 다운로드가 Dagster 수집 자산으로 파이프라인 안에 있던 동안 **PhysioNet 계정이 런타임에 상주**했다.
+수집 자산은 Dagster 철거(#337)와 함께 지워졌지만 계정은 `.env`에 남을 수 있고 호스트 도구가 읽는다.
+**런타임 상주는 끝났어도 통제 대상은 남는다 — 이 절이 그 선언이다.**
 
 🔴 **서비스 계정이 아니라 DUA에 서명한 *개인*의 계정이다.** 그래서 공유·유출은 단순 사고가
 아니라 **DUA 위반 경로**다(§0 의무 1). 다음을 통제로 건다.
 
 | 축 | 통제 |
 | --- | --- |
-| 보관 | 전용 Secret `physionet-creds`(k8s) / `.env`(로컬). **다른 Secret에 합치지 않는다** — 회전 주기가 다르고(외부 기관 계정이라 우리가 통제하지 못한다) 읽는 주체가 daemon 하나뿐이다 |
-| 도달 범위 | Dagster **daemon만**. webserver·Spark·Flink·SeaweedFS는 받지 않는다 |
-| 참조 방식 | `dg.EnvVar`(run 시점 해석). 코드·매니페스트에 값을 쓰지 않는다 |
-| 로그 | 외부 호출 예외를 **재포장**해 URL·자격증명을 제거한다(`common/fetch.py`의 `raise_masked`) |
-| CI | **투입하지 않는다.** 수집 자산은 CI에서 돌지 않고, 단위 테스트는 실인프라·외부에 붙지 않는다 |
+| 보관 | `.env`(로컬). **다른 비밀과 합치지 않는다** — 회전 주기를 우리가 통제하지 못한다(외부 기관 계정) |
+| 도달 범위 | 호스트 프로브 `scripts/physionet_access_probe.py`와 `scripts/k8s-secrets.sh`. Airflow·Spark·Flink·SeaweedFS 파드는 받지 않는다 |
+| 소비자 없는 사본 | ⚠️ `scripts/k8s-secrets.sh`는 값이 있으면 `default/physionet-creds` Secret을 만든다. **읽는 파드가 없다**(철거 전 배선의 잔재). 줄여야 할 노출면이며 정리는 후속이다 |
+| 참조 방식 | `os.environ`(또는 `.env` 직접 파싱). 코드·매니페스트에 값을 쓰지 않는다 |
+| 로그 | 프로브는 계정을 앞 2자만, 네트워크 예외는 **형식 이름만** 출력한다(메시지·URL 미출력). 자격증명은 URL이 아니라 세션 인증으로 보낸다 |
+| CI | **투입하지 않는다.** 프로브는 CI에서 돌지 않고, 단위 테스트는 실인프라·외부에 붙지 않는다 |
 
-예외 재포장 시 원 예외를 `from exc`로 매달지 않는다 — 체인을 남기면 원 메시지(전체 URL 포함)가
-트레이스백에 그대로 출력돼 마스킹이 무의미해진다. 잃는 것은 스택 맥락이고 지키는 것은 크리덴셜이다.
+원칙은 철거 전과 같다 — 외부 호출 예외를 다시 던질 때 원 예외를 `from exc`로 매달지 않는다. 체인을 남기면
+원 메시지(전체 URL 포함)가 트레이스백에 그대로 출력돼 마스킹이 무의미해진다. 철거 전 구현
+(`common/fetch.py`의 `raise_masked`)은 커밋 `ea3aee9`에 있다.
 
 ⚠️ **PhysioNet ToS가 자동 다운로드·병렬 요청을 제한하는지는 `미확인`이다.** §0의 *"미판정은
 통제 적용이 기본값"* 에 따라 보수적으로 간다 — **스케줄을 두지 않고**(사람이 실행할 때만),
@@ -127,10 +129,10 @@ git에 들어가지 않는다. 바뀐 것은 *데이터가 어떻게 들어오�
 | 인증기준 | 통제 방침 | 보증 범위 |
 | --- | --- | --- |
 | **2.5 인증 및 권한관리** | 서비스 계정을 `.env` 크리덴셜로 분리한다. OCI API 키는 로컬 생성·공개키만 업로드하고, SSH 키는 용도별로 분리하며, kubeconfig는 권한 `600`으로 둔다 | 키의 생성·보관·분리까지. 서비스별 RBAC·최소권한 매트릭스는 범위 밖이다([§4-3](#4-3-서비스-rbac최소권한-25--26)) |
-| **2.6 접근통제** | 서비스는 내부 네트워크로 격리하고 비밀 설정은 `:ro`로 마운트한다. 공개 노드의 인그레스는 `/32` 화이트리스트로 좁힌다 | 호스트 경계까지. 클러스터 내부 파드 간 통신(`NetworkPolicy`)과 관리 UI 인증은 범위 밖이며, **그 범위 밖에 인증 없는 Dagster UI·GraphQL이 실제로 있다**(§4-3) |
-| **2.7 암호화 적용** | 비밀정보는 하드코딩하지 않고 참조로 주입한다(`dg.EnvVar`·`${ENV:...}`). 개인키·`*.tfstate`·`*.tfvars`·kubeconfig는 gitignore + 권한 `600` | 전송 구간과 비밀의 저장소 유입까지. **저장 암호화(at-rest)는 범위 밖**이며 실서비스 확장의 전제다([§4-2](#4-2-저장전송-암호화-27)) |
+| **2.6 접근통제** | 서비스는 내부 네트워크로 격리하고 비밀은 k8s Secret·컨테이너 업로드로 주입한다(저장소에 두지 않는다). 공개 노드의 인그레스는 `/32` 화이트리스트로 좁힌다 | 호스트 경계까지. 클러스터 내부 파드 간 통신(`NetworkPolicy`)과 관리 UI 인증은 범위 밖이며, **그 범위 밖에 UI와 API가 한 포트인 무인증 Trino·Flink가 실제로 있다**(`conventions/k8s.md` §10) |
+| **2.7 암호화 적용** | 비밀정보는 하드코딩하지 않고 참조로 주입한다(`os.environ`·Secret·`${ENV:...}`). 개인키·`*.tfstate`·`*.tfvars`·kubeconfig는 gitignore + 권한 `600` | 전송 구간과 비밀의 저장소 유입까지. **저장 암호화(at-rest)는 범위 밖**이며 실서비스 확장의 전제다([§4-2](#4-2-저장전송-암호화-27)) |
 | **2.8 정보시스템 도입 및 개발 보안** | 같은 게이트(`gitleaks`·`detect-private-key`·`ruff`·`sqlfluff`·`shellcheck`·`hadolint`)를 **로컬 pre-commit과 서버측 CI 양쪽**에 건다. 이미지 `latest` 태그를 금지한다 | 로컬 훅을 우회해도 **서버측에서 다시 걸린다**. 단 커밋 메시지 검사는 **PR 경로에서만** 돌고, 의존성 스캔(SCA)·스킬 설치 경로는 범위 밖이다 |
-| **2.9 시스템 및 서비스 운영관리** | Docker 로그를 보존 한도와 함께 남기고(`max-size`×`max-file`), healthcheck와 `depends_on` 조건, `deploy.resources`를 선언한다 | **선언된 서비스에 한한다.** 적용 범위의 실측은 `architectures/monitoring.md`에서 관측 시각과 함께 읽는다 |
+| **2.9 시스템 및 서비스 운영관리** | 남은 컨테이너(스택 A SeaweedFS)는 로그 크기 한도(`max-size`)·healthcheck·메모리 한도를, 클러스터 워크로드는 차트 values에 probe·`resources`를 선언한다(compose는 철거 — #337) | **선언된 서비스에 한한다.** 적용 범위의 실측은 `architectures/monitoring.md`에서 관측 시각과 함께 읽는다 |
 | **2.10 시스템 및 서비스 보안관리** | UTC 저장 / KST 표시로 로그 타임스탬프를 정합화한다 | 타임스탬프 일관성까지. 중앙 감사 로그 수집·보관은 범위 밖이다([§4-5](#4-5-감사-로그접속기록-210--32)) |
 | **2.11 사고 예방 및 대응** | 관측 수단은 **무엇을 두고 무엇을 안 두는지 선언**한다("안 둔다"도 선언한다 — 빠뜨린 것과 구분하기 위해). 규칙 정본은 `conventions/monitoring.md` | **규칙 문서까지.** 침해 대응 절차·알림 경로는 범위 밖이다. ⚠️ **문서가 생긴 것이 통제가 생긴 것은 아니다** |
 | **2.12 재해복구 및 업무연속성** | 카탈로그 Postgres를 CloudNativePG가 관리해 PVC·선언 롤·서버 파라미터가 CR 한 장에 들어온다. 백업 경로(Barman Cloud 플러그인)는 **선언까지만** 둔다 | **선언까지다 — 백업은 미수행이다.** 배선이 꺼져 있어 PITR도 불가하고, HA·failover는 `instances: 1`이라 미적용이다([§4-4](#4-4-백업복구-212)). 켜더라도 **백업 대상이 같은 장애 도메인이라 DR은 아니다** |
@@ -151,7 +153,7 @@ git에 들어가지 않는다. 바뀐 것은 *데이터가 어떻게 들어오�
 | --- | --- | --- |
 | **3.1 수집 시 보호조치** | 비식별 데이터만 수집한다(원천이 이미 Safe Harbor 비식별). 원천 데이터의 저장소 커밋을 금지한다(§0 철칙) | 수집 대상의 성격까지. 원천의 비식별 품질은 PhysioNet에 의존한다 |
 | **3.2 보유 및 이용 시 보호조치** | 데이터는 SeaweedFS에만 상주시키고 코드·문서와 분리한다 | 저장 위치의 분리까지. 접근기록(누가 조회했는가) 로깅은 범위 밖이다 |
-| **3.4 파기 시 보호조치** | Iceberg 스냅샷 만료 + orphan 정리를 주간 잡으로 자동화한다(`defs/maintenance.py`) | 잡이 **인자로 받은 테이블**까지. 카탈로그에서 지워진 네임스페이스는 범위 밖이다([§4-1](#4-1-iceberg-snapshot-보존파기-자동화-34--29)) |
+| **3.4 파기 시 보호조치** | Iceberg 스냅샷 만료 + orphan 정리를 **수동 절차**로 돌린다(`operations.md` §2-2). 주간 자동 잡은 Dagster 철거(#337)로 사라졌다 | **사람이 돌린 때, 지목한 테이블**까지. 정기 실행 주체가 없고, 카탈로그에서 지워진 네임스페이스는 범위 밖이다([§4-1](#4-1-iceberg-snapshot-보존파기-34--29)) |
 
 > **재식별 금지(제28조의5·DUA)**: 어떤 파이프라인·분석도 특정 개인 재식별을 시도하지 않는다.
 > 외부 데이터와의 결합은 DUA·가이드라인 심의 없이는 수행하지 않는다.
@@ -248,34 +250,34 @@ git에 들어가지 않는다. 바뀐 것은 *데이터가 어떻게 들어오�
 각 절차의 **구현 상태**는 항목마다 다르다 — 이 절은 *무엇을 어떻게 하기로 했는가*를 적고,
 현재 어디까지 됐는지는 posture 기록에서 읽는다. 설정 파일·환경변수는 §0 철칙(비밀은 참조·커밋 금지)을 따른다.
 
-### 4-1. Iceberg snapshot 보존·파기 자동화 (3.4 · 2.9)
+### 4-1. Iceberg snapshot 보존·파기 (3.4 · 2.9)
 
 유지보수를 안 돌리면 작은 파일·스냅샷이 무제한 누적된다(`docs/operations.md` §2).
 **안전 순서: compact → expire snapshots → remove orphan files.** 컴팩션이 새 파일·스냅샷을 만든 뒤
 만료가 옛 작은 파일 참조를 풀고, orphan 정리가 잔여를 제거한다.
 
-**구현**: `dagster_project/defs/maintenance.py` — Dagster 잡·스케줄(매주 일요일 03:00 KST).
-카탈로그 설정 중복 없이 이미 등록된 대용량 테이블 `IcebergTableResource` 바인딩을 단일 출처로
-재사용한다. 위 **안전 순서**를 op 의존성(`dg.In(dg.Nothing)`)으로 강제한다.
+**현행은 수동이다 — 통제 수준이 낮아졌다.** 주간 자동 잡(Dagster `iceberg_maintenance_job`, 일요일 03:00 KST,
+순서를 op 의존성으로 강제)은 Dagster 철거(#337)와 함께 지웠다. 이제 정기 실행 주체가 없고 순서도 사람이 지킨다.
+절차·대상·값의 정본은 [`operations.md`](operations.md) §2-2이고, 마지막 자동화 판본은 커밋 `ea3aee9`의
+`defs/maintenance.py`다. 대상 3테이블은 모두 동결 데이터셋(MIMIC-IV·eICU)이라 새 append는 없다.
 
 | 단계 | 실행 | 근거 |
 | --- | --- | --- |
 | 1. 컴팩션 | **Trino** `ALTER TABLE … EXECUTE optimize` | 청크 append로 쌓인 small-files 병합 |
-| 2. 스냅샷 만료 | pyiceberg `table.maintenance.expire_snapshots().older_than(dt).commit()` (`older_than`는 tz-aware datetime) | 보존기간 `SNAPSHOT_RETENTION_DAYS`(기본 7일) 경과분 |
-| 3. orphan 정리 | **Trino** `ALTER TABLE … EXECUTE remove_orphan_files` | pyiceberg 미지원. 보존기간 `ORPHAN_RETENTION_DAYS`(7일, `retention_threshold`로 명시) |
+| 2. 스냅샷 만료 | pyiceberg `table.maintenance.expire_snapshots().older_than(dt).commit()` (`older_than`는 tz-aware datetime) | 보존기간 7일 경과분 |
+| 3. orphan 정리 | **Trino** `ALTER TABLE … EXECUTE remove_orphan_files` | pyiceberg 미지원. 보존기간 7일(`retention_threshold`로 명시) |
 
-접속은 `TrinoResource`로 k8s Trino에 붙는다(유지보수는 Trino → Spark로 갔다가 Spark Connect 철거로
-되돌아왔다). 엔진은 op config `engine`으로 고르며 지금 값은 `trino` 하나다.
+2·3단계는 데이터를 지우므로 실행 전에 [risk.md](risk.md) §4 게이트(`reviewer` 체크리스트 E + 사용자 승인)를 거친다.
 
 > **`remove_orphan_files`는 카탈로그가 *모르는* 파일을 찾으려고 테이블 location을 직접 나열**한다.
 > Trino는 자체 S3 파일시스템으로 나열하므로 Spark 시절의 S3A(`spark.hadoop.fs.s3*`) 전제가 없다.
 > 엔진을 더할 때 보존기간 기본값이 다를 수 있어(Spark 3일) 값을 **명시**한다.
 
 > **스캔 진입점은 테이블이다.** 인자로 받은 테이블의 location 하위만 스캔하므로,
-> **테이블이 0개인 네임스페이스의 잔재는 이 잡의 사정거리 밖**이다. 네임스페이스를 지울 때는
+> **테이블이 0개인 네임스페이스의 잔재는 이 절차의 사정거리 밖**이다. 네임스페이스를 지울 때는
 > **선(先) orphan 정리**를 절차에 넣는다 — *"카탈로그에서 지웠다"는 "지워졌다"가 아니다.*
 
-> 보존기간(`SNAPSHOT_RETENTION_DAYS`) 확정 값은 `docs/operations.md` §2 표에 반영한다.
+> 보존기간 확정 값은 `docs/operations.md` §2-2 표에 반영한다.
 
 ### 4-2. 저장/전송 암호화 (2.7)
 
@@ -284,7 +286,7 @@ git에 들어가지 않는다. 바뀐 것은 *데이터가 어떻게 들어오�
 | 대상 | 방법 |
 | --- | --- |
 | SeaweedFS(오브젝트) | **SSE-S3**(AES-256, 서버 관리 키·envelope 암호화). S3 API로 업로드 시 서버 측 암호화 적용 |
-| Postgres(Iceberg 카탈로그·Dagster DB) | 커뮤니티 Postgres는 네이티브 TDE 미지원 → **볼륨/디스크 암호화**(LUKS·클라우드 EBS 암호화)로 대체 |
+| Postgres(Iceberg 카탈로그·Airflow 메타, CNPG) | 커뮤니티 Postgres는 네이티브 TDE 미지원 → **볼륨/디스크 암호화**(LUKS·클라우드 EBS 암호화)로 대체 |
 | Iceberg 데이터 파일 | SeaweedFS SSE-S3에 위임(데이터는 warehouse 버킷에 저장) |
 
 **전송 시 암호화(in-transit)**
@@ -295,7 +297,7 @@ git에 들어가지 않는다. 바뀐 것은 *데이터가 어떻게 들어오�
 | Trino | `http-server.https.enabled=true` + 키스토어. 비밀번호 인증은 **TLS 필수** |
 | Postgres | `ssl=on` + `server.crt`/`server.key`, 클라이언트 `sslmode=require`. 카탈로그 PG는 CNPG가 자체 CA와 서버 인증서를 자동 발급해 서버 측 TLS를 켠다 |
 
-> 내부 격리망(단일 호스트 compose)에서는 평문이 허용되나, **관리 UI·서비스를 호스트 밖으로 노출하면
+> 내부 격리망(단일 호스트)에서는 평문이 허용되나, **관리 UI·서비스를 호스트 밖으로 노출하면
 > 전 구간 TLS를 적용**한다.
 
 > **CNPG의 CA 개인키는 네임스페이스 Secret에 놓인다** — 같은 네임스페이스의 secret read 권한이
@@ -305,27 +307,11 @@ git에 들어가지 않는다. 바뀐 것은 *데이터가 어떻게 들어오�
 
 서비스별 계정을 **분리**하고 필요한 권한만 부여한다.
 
-**Dagster** — Dagster OSS에는 **인증 계층이 없다.** UI와 `/graphql`이 같은 포트로 나가고
-거기에 **런 실행·종료·삭제·자산 wipe·스케줄 on/off** 뮤테이션이 포함된다. UI만 여는 것은
-불가능하다 — 노출 범위는 포트가 아니라 그 포트가 제공하는 API가 정한다(Flink와 같은 축).
-
-**현행은 호스트 실행이다.** compose `dagster-webserver`는 `127.0.0.1:${DAGSTER_PORT}`로만 게시하고,
-컨테이너 안 `-h 0.0.0.0`은 이 루프백 게시 뒤에 있다. 이것이 현행 경로의 실효 통제다.
-아래 표는 **철거된 in-cluster 판본의 통제 기록**이다(되살릴 때의 기준선 —
-[argocd-gitops.md](argocd-gitops.md) D6).
-
-| 통제 | 상태 |
-| --- | --- |
-| kind `extraPortMappings`의 `listenAddress: 127.0.0.1` | ✅ — **이 경로에서 유일한 실효 통제**(LAN 도달 불가) |
-| webserver `automountServiceAccountToken: false` | ✅ — UI가 탈취돼도 파드에 k8s 토큰이 없다(기능 손실 0) |
-| daemon `Role`을 ns 한정 4 verb로 제한 | ✅ — `sparkapplications`·`pods`·`pods/log`뿐 |
-| `dagster-webserver --read-only` | ❌ **쓸 수 있는데 안 쓴다** — UI가 주 조작 수단이라 무력화된다 |
-| `NetworkPolicy` · TLS Ingress | ❌ 저장소 전체가 미도입(현행도 동일) — Dagster만 예외로 둘 근거가 없다 |
-
-⚠️ **이 판정은 「로컬 단독 실행」 전제 위에 선다.** [architectures/oci.md](architectures/oci.md)의
-클라우드 스택을 재개해 **인터넷에 면한 노드**가 생기면 이 절을 **먼저 다시 읽는다** —
-그 시점에는 인증 없는 GraphQL 뮤테이션이 즉시 최상위 위험이 된다.
-`telemetry`는 껐다(무엇이 나가는지 확인하지 않은 외부 발신은 통제로 볼 수 없다).
+**Dagster — 철거로 대상 없음.** 호스트 Dagster(compose `dagster-webserver`·`dagster-daemon`)는 #337로
+철거됐다. 인증 계층 없는 UI·`/graphql`(런 실행·삭제·자산 wipe 뮤테이션 포함)이라는 노출면도 함께 사라졌다.
+루프백 게시·in-cluster 판본의 통제 표는 커밋 `ea3aee9`의 이 절에 기록으로 남아 있다.
+남는 교훈은 축 하나다 — **노출 범위는 포트가 아니라 그 포트가 제공하는 API가 정한다**(Trino·Flink도 UI와 API가
+한 포트다, `conventions/k8s.md` §10). 인터넷에 면한 노드가 생기면 이 축으로 다시 읽는다.
 
 **CloudNativePG(카탈로그·메타 PG)** — RBAC이 **2계층**이다.
 컨트롤러 `ClusterRole/cloudnative-pg`는 **전 네임스페이스의 `secrets`·`configmaps`·`services`에 RW**를 갖는다
@@ -351,8 +337,8 @@ K8s 경로 철거로 「두 벌」 드리프트의 근원도 사라졌다. 호�
 ```json
 {
   "identities": [
-    { "name": "dagster-writer",
-      "credentials": [{ "accessKey": "${DAGSTER_S3_KEY}", "secretKey": "${DAGSTER_S3_SECRET}" }],
+    { "name": "pipeline-writer",
+      "credentials": [{ "accessKey": "${PIPELINE_S3_KEY}", "secretKey": "${PIPELINE_S3_SECRET}" }],
       "actions": ["Read:warehouse", "Write:warehouse", "List:warehouse", "Tagging:warehouse"] },
     { "name": "trino-reader",
       "credentials": [{ "accessKey": "${TRINO_S3_KEY}", "secretKey": "${TRINO_S3_SECRET}" }],
@@ -390,7 +376,7 @@ GRANT SELECT ON ALL TABLES IN SCHEMA public TO trino_ro;
 | 대상 | 백업 | 복구 |
 | --- | --- | --- |
 | 카탈로그 Postgres(K8s, CNPG) | **선언만 있고 배선은 꺼져 있다** — 백업 미수행(아래 단서) | **없다** — 백업본이 없어 PITR 복원 불가 |
-| 메타 Postgres(compose, Dagster DB) | **미구현** — 수단은 논리 백업 `pg_dump` 또는 물리 `pg_basebackup` + WAL 아카이브(PITR) | `pg_restore`(논리) / base backup + WAL 재생(물리) |
+| 메타 Postgres(compose, Dagster DB) | **철거(#337) — 대상 없음.** 호스트에 남은 `./postgres/data`는 백업·파기 모두 소유자 결정이다 | — |
 | SeaweedFS `s3://warehouse` | **미설정** — 수단은 버킷 객체 복제(다른 호스트/버킷) 또는 볼륨 백업 | 복제본에서 복원 후 카탈로그 정합 확인 |
 
 > **카탈로그 PG 백업은 지금 돌지 않는다** — 플러그인·`ObjectStore`·`ScheduledBackup`은 선언돼

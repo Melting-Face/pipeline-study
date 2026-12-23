@@ -13,7 +13,7 @@
   `gitops/charts/cnpg-operator/Chart.yaml`의 dependency `version`에 핀한다.
 - **서비스 이름에 접미사가 붙는다** — `<cluster>-rw`(쓰기)·`-ro`(읽기 전용)·`-r`(전체)만 생기고
   `<cluster>` 이름의 서비스는 **만들어지지 않는다**. jdbc URI는 `catalog-postgres-rw:5432`다.
-- **자동생성 시크릿(`<cluster>-app`)을 쓰지 않는다** — Dagster·dbt가 이 DB에 직접 붙으므로
+- **자동생성 시크릿(`<cluster>-app`)을 쓰지 않는다** — 호스트(노트북 pyiceberg)가 이 DB에 직접 붙으므로
   (`ICEBERG_CATALOG_*`) 오퍼레이터가 만든 비밀번호는 사람이 옮겨야 하고, 그 동기화가
   어긋나면 [operations.md](../../operations.md)의 "부분 성공" 드리프트가 재현된다(나열은 되고
   `load_table`에서 거부). → `bootstrap.initdb.secret`으로 **선언 시크릿**
@@ -28,7 +28,7 @@
   `bootstrap.initdb`로 만든 계정은 대상이 아니다(CNPG `declarative_role_management` 문서).
   → **해결**: `spec.managed.roles`에 `iceberg`를 선언해 CNPG가 시크릿 변경을 롤에 재적용하게 했다.
   `bootstrap.initdb`로 만든 롤을 **선언 관리로 인수**하는 형태이며 `name`은 initdb의 `owner`와 같아야 한다.
-  구 클러스터에선 `dagster` 롤도 같은 방식이었다(실측 `reconciled: ["iceberg","dagster"]` — Airflow 대체 예정이라 철거).
+  구 클러스터에선 `dagster` 롤도 같은 방식이었다(실측 `reconciled: ["iceberg","dagster"]` — Airflow로 대체해 철거).
   단 **이미 떠 있는 워크로드의 env는 여전히 수동**이라 Trino·Flink 파드는 **재기동까지 한 벌**이다.
 - **쌍 Secret은 한 벌로 회전하고 반쪽을 거부한다** — 「같은 비밀번호를 두 시크릿에 두지 않는다」의 예외 둘이다.
   CNPG `passwordSecret`은 Cluster 네임스페이스(`default`)에, 차트가 읽는 `connection`·`password`는 앱
@@ -104,7 +104,7 @@
   PHI 경로는 아니다 — [security.md](../../security.md) 4-4).
 - **PVC 사후 확장이 안 된다** — kind 기본 SC(`rancher.io/local-path`)는 `ALLOWVOLUMEEXPANSION=false`다
   (실측). 용량은 처음에 넉넉히 잡고, 늘리려면 클러스터 재생성이다.
-- **메타 Postgres** — Dagster는 배포하지 않는다: 구 클러스터의 `dagster` DB·롤·Secret(`dagster-meta-pg-app`)은
+- **메타 Postgres** — Dagster는 철거했다(#337): 구 클러스터의 `dagster` DB·롤·Secret(`dagster-meta-pg-app`)은
   Airflow로 대체하며 모두 철거했다. Airflow 메타 DB는 같은 `catalog-postgres`에 선언한다 —
   `gitops/charts/catalog-postgres/templates/database-airflow.yaml`(`Database` CR) + `managed.roles`의 `airflow`
   롤(Secret `airflow-pg-app`). 카탈로그와 **분리된** 롤·Secret이다.
