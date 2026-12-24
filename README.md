@@ -1,7 +1,8 @@
 # PIPELINE STUDY
 
-공개 보안 데이터(취약점·악용 카탈로그·커뮤니티 피드)를 로컬 Kubernetes 위 레이크하우스에 적재·변환하고,
-재현 가능한 분석 질문과 알림까지 연결하는 학습·포트폴리오 프로젝트다. **파이프라인은 수단이고 분석이 목적**이다.
+같은 레이크하우스(S3 raw → Iceberg bronze → dbt silver/gold)를 **여러 스택으로 구현하고 갈아끼우며 비교한**
+학습 저장소다. 오케스트레이터·실행 환경·SQL 엔진·카탈로그 DB를 바꿀 때마다 무엇을 왜 바꿨는지 남긴다.
+소재는 공개 보안·DB 데이터다.
 
 > 이 문서와 [`docs/`](docs/README.md)의 독자는 둘이다 — **위층은 검토자**(무엇을 왜 만들었나를 몇 분에),
 > **아래층·`docs/`는 학습자**(클론해 자기 환경에서 돌리고 고친다). 위층은 「빠른 시작」 앞까지다.
@@ -14,39 +15,61 @@
   → Discord 알림 · 노트북 탐색 · 분석 리포트
 ```
 
-## 무엇에 쓰나
+## 구현해 본 스택
 
-보안·DB 데이터로 세 질문에 답하려 한다 — ① DB 엔진별 CVE 패치 리드타임·KEV 비율 ② 트렌드 ↔ 취약점
-③ CVE → CWE → CAPEC·ATT&CK. NVD·KEV·GeekNews는 gold와 Discord 알림까지, GitHub 트렌드는 raw 수집까지
-구현됐고 MITRE·DB 엔진 원천은 판정만 끝났다. 상태는 [데이터셋 허브](docs/dataset_schema.md).
+상태 범례는 [아키텍처 목차](docs/architectures/README.md)와 같다 — ✅ 채택 / 🚧 채택·이행중(PoC 게이트) / ⛔ 철거.
+목차는 철거 행을 「철거(#번호)」로 적는다.
 
-## 스택
+| 영역 | 기술 | 상태 | 역할 한 줄 | 상세 |
+| --- | --- | --- | --- | --- |
+| 오케스트레이션 | Airflow | ✅ | 클러스터 안 오케스트레이터 — 보안 데이터셋의 적재·dbt 변환·알림 발신을 실행한다 | [airflow](docs/architectures/airflow.md) |
+| 오케스트레이션 | Dagster | ⛔ | 철거됨(#337) — 마지막 판본은 커밋 `ea3aee9` | [dagster](docs/architectures/dagster.md) |
+| SQL 변환 | dbt · Trino | 🚧 | silver/gold 변환 — dbt가 k8s Trino에서 SQL을 실행하고, Trino는 Iceberg 유지보수도 맡는다 | [trino](docs/architectures/trino.md) |
+| SQL 변환 | compose Trino | ⛔ | 다른 카탈로그 DB(compose postgres)를 보던 두 번째 Trino — #236에서 철거했다 | [trino](docs/architectures/trino.md) |
+| SQL 변환 | dbt-spark | ⛔ | Spark Connect 위의 dbt 엔진 — Connect 철거 결정으로 #231에서 dbt-trino로 옮겼다 | [spark](docs/architectures/spark.md) |
+| 테이블·카탈로그 | Iceberg · CNPG | ✅ | 테이블 포맷과 JDBC 카탈로그 — 모든 엔진이 카탈로그 `iceberg` 하나를 공유한다 | [cnpg](docs/conventions/k8s/cnpg.md) |
+| 스토리지 | SeaweedFS | ✅ | S3 호환 오브젝트 스토리지 — 클러스터 밖 컨테이너(Terraform 스택 A) | [storage](docs/architectures/storage.md) |
+| 컴퓨트 | Spark | 🚧 | 대용량 배치 엔진 — Spark Operator가 `SparkApplication`을 실행한다 | [spark](docs/architectures/spark.md) |
+| 컴퓨트 | Spark Connect · Thrift | ⛔ | 상주 SQL 엔드포인트(Thrift는 선언만) — 소비자를 k8s Trino로 옮긴 뒤 #236에서 철거했다 | [spark](docs/architectures/spark.md) |
+| 컴퓨트 | Flink | 🚧 | 스트림 엔진 PoC — Iceberg 스트리밍 읽기, 세션 클러스터는 쓸 때만 띄운다 | [flink](docs/architectures/flink.md) |
+| 플랫폼 | Kubernetes | 🚧 | 로컬 단일 노드 플랫폼 — kind on Podman | [k8s](docs/architectures/k8s.md) |
+| 플랫폼 | Docker Compose | ⛔ | 단일 호스트 실행 환경 — 마지막 용도(호스트 Dagster)와 함께 #337에서 철거했다 | [docker](docs/architectures/docker.md) |
+| 배포 | ArgoCD | ✅ | `gitops/`의 선언으로 클러스터 앱을 수렴시킨다 | [argocd](docs/architectures/argocd.md) |
+| 배포 | Terraform | ✅ | 스택 A(클러스터·S3) · 스택 B(ingress·ArgoCD) | [terraform](docs/architectures/terraform.md) |
+| 배포 | Docker | ✅ | 컨테이너 이미지 빌드 — Airflow·Spark·Flink·Kafka Connect 러너 이미지를 굽는다(compose는 철거) | [docker](docs/architectures/docker.md) |
+| 관측 | Prometheus | ✅ | 클러스터 안 메트릭 수집 | [monitoring](docs/architectures/monitoring.md) |
 
-| 기술 | 역할 한 줄 | 상세 |
-| --- | --- | --- |
-| Airflow | 클러스터 안 오케스트레이터 — 보안 데이터셋의 적재·dbt 변환·알림 발신을 실행한다 | [airflow](docs/architectures/airflow.md) |
-| Dagster | 철거됨(#337) — 마지막 판본은 커밋 `ea3aee9` | [dagster](docs/architectures/dagster.md) |
-| dbt · Trino | silver/gold 변환 — dbt가 k8s Trino에서 SQL을 실행하고, Trino는 Iceberg 유지보수도 맡는다 | [trino](docs/architectures/trino.md) |
-| Iceberg · CNPG | 테이블 포맷과 JDBC 카탈로그 — 모든 엔진이 카탈로그 `iceberg` 하나를 공유한다 | [cnpg](docs/conventions/k8s/cnpg.md) |
-| SeaweedFS | S3 호환 오브젝트 스토리지 — 클러스터 밖 컨테이너(Terraform 스택 A) | [storage](docs/architectures/storage.md) |
-| Spark | 대용량 배치 엔진 — Spark Operator가 `SparkApplication`을 실행한다 | [spark](docs/architectures/spark.md) |
-| Flink | 스트림 엔진 PoC — Iceberg 스트리밍 읽기, 세션 클러스터는 쓸 때만 띄운다 | [flink](docs/architectures/flink.md) |
-| Kubernetes | 로컬 단일 노드 플랫폼 — kind on Podman | [k8s](docs/architectures/k8s.md) |
-| ArgoCD | `gitops/`의 선언으로 클러스터 앱을 수렴시킨다 | [argocd](docs/architectures/argocd.md) |
-| Terraform | 스택 A(클러스터·S3) · 스택 B(ingress·ArgoCD) | [terraform](docs/architectures/terraform.md) |
-| Prometheus | 클러스터 안 메트릭 수집 | [monitoring](docs/architectures/monitoring.md) |
+도입하지 않은 것: [Kafka](docs/architectures/kafka.md)(스트림 소스는 Iceberg가 대신한다 — `k8s/kafka/`는 학습 PoC 창) ·
+[DuckDB](docs/architectures/duckdb.md) · [OCI k3s](docs/architectures/oci.md)(보류).
 
-## 핵심 판단
+## 갈아끼운 이력과 이유
 
-- 데이터셋 축을 보안·DB로 좁히고 그 밖의 데이터셋은 지우지 않고 동결했다 —
-  [데이터셋 허브 「데이터셋 축 결정」](docs/dataset_schema.md#데이터셋-축-결정)
-- 오케스트레이터는 클러스터 안 Airflow로 모으고 호스트 Dagster는 철거했다 — Dagster는 클러스터에 정기 실행 주체를
-  두지 못했다 — [Airflow 「왜 이걸 골랐나」](docs/architectures/airflow.md) · [#337](https://github.com/Melting-Face/pipeline-study/issues/337)
-- Trino 제거 결정을 번복하고 dbt 엔진으로 유지했다 — [재설계 「Trino 제거 결정 번복」](docs/redesign.md#trino-제거-결정-번복)
-- S3를 클러스터 밖에 뒀다 — 재생성 때 레이크가 같이 사라지지 않게 — [재설계 「그 외 결정」](docs/redesign.md#그-외-결정)
-- 카탈로그 Postgres를 CNPG로 관리한다 — 재기동만으로 카탈로그가 소멸한 뒤 — [재설계 「그 외 결정」](docs/redesign.md#그-외-결정)
-- 엔진 버전은 최신이 아니라 Iceberg가 지원하는 짝으로 고정한다 —
-  [Spark](docs/architectures/spark.md) · [Flink](docs/architectures/flink.md)
+1. **오케스트레이터** — Dagster → Airflow. Dagster의 클러스터 안 배치는 ArgoCD 전환 때 거두고 호스트로 돌렸고,
+   그러자 클러스터에 정기 실행 주체가 없었다. 도구 비교가 아니라 실행 위치가 이유다 —
+   [Airflow 「왜 이걸 골랐나」](docs/architectures/airflow.md) · [재설계 「그 외 결정」](docs/redesign.md#그-외-결정) ·
+   [Dagster 철거 기록](docs/architectures/dagster.md)
+2. **실행 환경** — Docker Compose → kind on Podman + ArgoCD + Terraform. 단일 호스트의 자원 상한과
+   스케일아웃 경로 부재를 넘고, 오케스트레이터 ↔ 원격 컴퓨트 분리를 로컬에서 재현하려 했다 —
+   [재설계 「배경과 목표」](docs/redesign.md#1-배경과-목표)
+3. **dbt 엔진** — compose Trino → dbt-spark on Spark Connect → k8s Trino. Spark Connect를 철거하기로 하며
+   dbt-spark가 붙을 서버가 사라졌고, 그 경로는 어댑터 계약이 아니라 pyspark 내부 동작에 얹혀 있었다.
+   타깃은 #231에서 옮기고 서버는 #236에서 지웠다. Spark 시절 dbt 결과와의 값 대조는 하지 않았다 —
+   [재설계 「Trino 제거 결정 번복」](docs/redesign.md#trino-제거-결정-번복) · [Trino 이행 상태](docs/architectures/trino.md)
+4. **데이터 서비스** — 카탈로그 Postgres는 Deployment + `emptyDir` → CNPG(재기동만으로 카탈로그가 소멸했다),
+   S3는 클러스터 안 → 밖 컨테이너(재생성 때 레이크가 같이 사라졌다) — [재설계 「그 외 결정」](docs/redesign.md#그-외-결정)
+5. **데이터셋** — 의료·수문·시장 → 보안·DB. 나머지는 지우지 않고 동결했다 —
+   [데이터셋 허브 「데이터셋 축 결정」](docs/dataset_schema.md#데이터셋-축-결정)
+
+지금 지키는 불변식은 둘이다 — 모든 엔진이 같은 JDBC 카탈로그 `iceberg`를 본다. 처음엔 Spark·Flink와
+Dagster·Trino가 다른 카탈로그 이름을 써 서로의 테이블이 보이지 않을 상태였고, `iceberg`로 통일했다 —
+[k8s 컨벤션 §11](docs/conventions/k8s.md#11-오브젝트-스토어iceberg-카탈로그-정합). 엔진 버전은 최신이 아니라
+Iceberg가 지원하는 짝으로 고정한다([Spark](docs/architectures/spark.md) · [Flink](docs/architectures/flink.md)).
+
+## 소재 — 보안·DB 데이터
+
+세 질문을 둔다 — ① DB 엔진별 CVE 패치 리드타임·KEV 비율 ② 트렌드 ↔ 취약점 ③ CVE → CWE → CAPEC·ATT&CK.
+NVD·KEV·GeekNews는 gold와 Discord 알림까지, GitHub 트렌드는 raw 수집까지 구현됐고 MITRE·DB 엔진 원천은
+판정만 끝났다. 상태는 [데이터셋 허브](docs/dataset_schema.md).
 
 ## 교훈 하이라이트
 
