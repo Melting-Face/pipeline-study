@@ -1,10 +1,15 @@
 # 아키텍처 문서 (architectures)
 
 이 프로젝트의 전체 스택과, 각 처리·배포 기술을 **프로젝트 결정 관점**으로 정리한다.
-채택 ✅ / 채택·이행중(PoC 게이트) 🚧 / 미채택(참고·향후 검토) 🔎로 표기한다.
+채택 ✅ / 채택·이행중(PoC 게이트) 🚧 / 미채택(참고·향후 검토) 🔎 / 구현 후 철거 ⛔로 표기한다.
+이 목차는 철거 행을 ⛔ 대신 「철거(#번호)」로 적는다.
 
-> **현행 축**: 클러스터 안 Airflow가 보안 데이터셋을 적재·변환하고(dbt는 k8s Trino), 호스트 Dagster와
-> compose는 철거했다(#337 — 동결 데이터셋의 상태는 [데이터셋 허브](../dataset_schema.md)). K8s 이행의 경위는 [../redesign.md](../redesign.md).
+> **구현·교체 이력**: 같은 레이크하우스를 여러 스택으로 구현하며 갈아끼웠다 — 오케스트레이터 Dagster → 클러스터 안
+> Airflow, 실행 환경 compose → kind + ArgoCD + Terraform(compose 철거 #337), dbt 엔진 dbt-spark on Spark Connect →
+> k8s Trino(타깃 이관 #231 · 서버 철거 #236).
+> 이 목차의 아키텍처 문서는 철거한 스택도 지우지 않고 기록으로 남긴다 — [dagster.md](dagster.md),
+> [spark.md](spark.md) 「Spark Connect·Thrift — 철거됨」 절, [trino.md](trino.md) 머리의 「이행 상태(compose)」.
+> 교체 이유 요약은 루트 [`README.md`](../../README.md) 「갈아끼운 이력과 이유」, 경위는 [../redesign.md](../redesign.md).
 
 ## 목차
 
@@ -51,6 +56,9 @@
   **글자 그대로 같다**. 바꿀 때는 문서 첫 줄까지 다섯 곳을 함께 고친다.
 - 이 목차에 문서가 없는 역할 문장(예: Iceberg · CNPG — 정본은 [`../conventions/k8s/cnpg.md`](../conventions/k8s/cnpg.md))은
   루트 `README.md` 스택 표와 overview 구성 요소 표 **두 곳이 한 벌**이다.
+- 단 문서 없는 **⛔ 철거 행**(compose Trino · dbt-spark · Spark Connect · Thrift · Docker Compose)은 루트 `README.md`
+  스택 표에만 둔다 — 현행 배치를 그리는 overview에는 넣지 않는다.
+  근거는 그 기술을 흡수한 문서(spark.md·trino.md·docker.md)의 철거 서술이다.
 
 > 배포·운영 **규칙**은 [conventions/docker.md](../conventions/docker.md)·[conventions/k8s.md](../conventions/k8s.md),
 > 자원 **수치**는 [resource-sizing.md](../resource-sizing.md)에서 단일 관리한다.
